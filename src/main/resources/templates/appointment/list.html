@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('预约管理')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<div class="container app-shell">
+    <aside th:replace="~{fragments/sidebar :: sidebar}"></aside>
+    <main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">预约管理</h1>
+            <p class="page-sub">共 <span th:text="${appointmentPage.totalElements}">0</span> 条预约记录</p>
+        </div>
+        <a th:href="@{/appointments/new}" class="btn btn-primary">+ 新增预约</a>
+    </div>
+
+    <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+    <div class="alert alert-error" th:if="${error}" th:text="${error}"></div>
+
+    <!-- 多条件查询 -->
+    <form class="filter-bar" th:action="@{/appointments}" method="get">
+        <div class="filter-item">
+            <label>关键词</label>
+            <input type="text" name="keyword" th:value="${keyword}" placeholder="客户姓名 / 电话">
+        </div>
+        <div class="filter-item">
+            <label>预约状态</label>
+            <select name="status">
+                <option value="">全部状态</option>
+                <option value="待确认" th:selected="${status == '待确认'}">待确认</option>
+                <option value="已确认" th:selected="${status == '已确认'}">已确认</option>
+                <option value="已完成" th:selected="${status == '已完成'}">已完成</option>
+                <option value="已取消" th:selected="${status == '已取消'}">已取消</option>
+            </select>
+        </div>
+        <div class="filter-item">
+            <label>预约日期</label>
+            <input type="date" name="serviceDate" th:value="${serviceDate}">
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">查询</button>
+            <a th:href="@{/appointments}" class="btn btn-ghost">重置</a>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>客户 / 电话</th>
+                    <th>预约项目</th>
+                    <th>预约日期</th>
+                    <th>时间段</th>
+                    <th>地址</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="appointment : ${appointmentPage.content}">
+                    <td data-label="ID" th:text="${appointment.id}">1</td>
+                    <td data-label="客户">
+                        <span th:text="${appointment.customerName}">张三</span>
+                        <br>
+                        <span class="muted" th:text="${appointment.customerPhone}">13800000000</span>
+                    </td>
+                    <td data-label="预约项目" th:text="${appointment.item.name}">空调清洗</td>
+                    <td data-label="预约日期" th:text="${#temporals.format(appointment.serviceDate, 'yyyy-MM-dd')}">2026-11-03</td>
+                    <td data-label="时间段" th:text="${appointment.timeSlot}">上午（08:00-12:00）</td>
+                    <td data-label="地址" th:text="${#strings.abbreviate(appointment.address, 12)}" th:attr="title=${appointment.address}">某某小区 3 栋</td>
+                    <td data-label="状态">
+                        <span class="badge"
+                              th:classappend="${appointment.status == '已完成'} ? 'badge-success' : (${appointment.status == '已取消'} ? 'badge-gray' : (${appointment.status == '已确认'} ? 'badge-info' : 'badge-warning'))"
+                              th:text="${appointment.status}">待确认</span>
+                    </td>
+                    <td data-label="创建时间" th:text="${appointment.createdAt != null ? #temporals.format(appointment.createdAt, 'yyyy-MM-dd HH:mm') : '-'}">2026-11-02 10:00</td>
+                    <td class="actions" data-label="操作">
+                        <a th:href="@{/appointments/edit/{id}(id=${appointment.id})}" class="btn-small">编辑</a>
+                        <form th:action="@{/appointments/delete/{id}(id=${appointment.id})}" method="post"
+                              onsubmit="return confirm('确定要删除该预约记录吗？');">
+                            <button type="submit" class="btn-small btn-danger">删除</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr th:if="${appointmentPage.totalElements == 0}">
+                    <td colspan="9" class="empty">
+                        未找到符合条件的预约记录，请调整筛选条件或
+                        <a th:href="@{/appointments}">清空筛选</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager" th:if="${appointmentPage.totalPages > 0}">
+            <span class="pager-info">
+                共 <strong th:text="${appointmentPage.totalElements}">0</strong> 条 · 第
+                <strong th:text="${appointmentPage.number + 1}">1</strong> / <span th:text="${appointmentPage.totalPages}">1</span> 页
+            </span>
+            <div class="pager-links">
+                <a th:if="${appointmentPage.hasPrevious()}"
+                   th:href="@{/appointments(keyword=${keyword},status=${status},serviceDate=${serviceDate},page=${appointmentPage.number})}">上一页</a>
+                <span class="pager-disabled" th:unless="${appointmentPage.hasPrevious()}">上一页</span>
+                <a th:each="i : ${#numbers.sequence(1, appointmentPage.totalPages)}"
+                   th:href="@{/appointments(keyword=${keyword},status=${status},serviceDate=${serviceDate},page=${i})}"
+                   th:classappend="${i == appointmentPage.number + 1} ? 'current'" th:text="${i}">1</a>
+                <a th:if="${appointmentPage.hasNext()}"
+                   th:href="@{/appointments(keyword=${keyword},status=${status},serviceDate=${serviceDate},page=${appointmentPage.number + 2})}">下一页</a>
+                <span class="pager-disabled" th:unless="${appointmentPage.hasNext()}">下一页</span>
+            </div>
+        </div>
+    </div>
+    </main>
+</div>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

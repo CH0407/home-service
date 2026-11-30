@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('出错了')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<main class="container">
+    <div class="card error-page">
+        <div class="error-code" th:text="${status != null ? status : 500}">500</div>
+        <p class="error-msg" th:text="${error != null ? error : '服务器开小差了，请稍后重试'}">服务器开小差了，请稍后重试</p>
+        <p class="muted">您可以稍后重试，或返回首页继续浏览。如问题持续出现，请联系平台客服 400-800-1234。</p>
+        <div class="error-actions">
+            <a th:href="@{/}" class="btn btn-primary">返回首页</a>
+            <a th:href="@{/dashboard}" class="btn btn-secondary" th:if="${session.loginUser != null}">返回工作台</a>
+            <a th:href="@{/login}" class="btn btn-secondary" th:if="${session.loginUser == null}">登录后台</a>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

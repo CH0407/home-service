@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head(${order.id == null} ? '创建订单' : '编辑订单')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<div class="container app-shell">
+    <aside th:replace="~{fragments/sidebar :: sidebar}"></aside>
+    <main class="app-main">
+    <div class="page-header">
+        <h1 class="page-title" th:text="${order.id == null} ? '创建订单' : '编辑订单'">创建订单</h1>
+        <a th:href="@{/orders}" class="btn btn-ghost">返回列表</a>
+    </div>
+
+    <form class="card form-card" th:action="@{/orders/save}" th:object="${order}" method="post">
+        <input type="hidden" th:field="*{id}">
+        <input type="hidden" th:field="*{orderNo}">
+        <input type="hidden" th:field="*{orderTime}">
+
+        <div class="info-panel" th:if="${order.id != null}">
+            订单编号：<strong th:text="${order.orderNo}">HO2026110210000001234</strong>　|　
+            下单时间：<span th:text="${order.orderTime != null ? #temporals.format(order.orderTime, 'yyyy-MM-dd HH:mm') : '-'}">2026-11-02 10:00</span>
+        </div>
+
+        <div class="form-grid">
+            <div class="form-group">
+                <label>客户姓名 <span class="required">*</span></label>
+                <input type="text" th:field="*{customerName}" placeholder="请输入客户姓名" maxlength="50" required>
+                <p class="field-error" th:if="${#fields.hasErrors('customerName')}" th:errors="*{customerName}"></p>
+            </div>
+
+            <div class="form-group">
+                <label>客户电话 <span class="required">*</span></label>
+                <input type="text" th:field="*{customerPhone}" placeholder="请输入客户联系电话" maxlength="20" required>
+                <p class="field-error" th:if="${#fields.hasErrors('customerPhone')}" th:errors="*{customerPhone}"></p>
+            </div>
+
+            <div class="form-group">
+                <label>服务项目 <span class="required">*</span></label>
+                <select name="itemId" id="itemSelect" onchange="calcAmount()" required>
+                    <option value="">请选择服务项目</option>
+                    <option th:each="it : ${items}" th:value="${it.id}"
+                            th:selected="${order.item != null and order.item.id == it.id}"
+                            th:attr="data-price=${it.price}"
+                            th:text="${it.name} + '（¥' + ${#numbers.formatDecimal(it.price, 1, 2)} + '/' + ${it.unit} + '）'">日常保洁</option>
+                </select>
+                <p class="field-error" th:if="${#fields.hasErrors('item')}" th:errors="*{item}"></p>
+            </div>
+
+            <div class="form-group">
+                <label>服务人员</label>
+                <select name="staffId">
+                    <option value="">暂不指定（稍后分配）</option>
+                    <option th:each="s : ${staffs}" th:value="${s.id}"
+                            th:selected="${order.staff != null and order.staff.id == s.id}"
+                            th:text="${s.name} + '（' + ${s.serviceType} + '）'">李阿姨（保洁清洗）</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>上门服务时间 <span class="required">*</span></label>
+                <input type="datetime-local" th:field="*{serviceTime}" required>
+                <p class="field-error" th:if="${#fields.hasErrors('serviceTime')}" th:errors="*{serviceTime}"></p>
+            </div>
+
+            <div class="form-group">
+                <label>服务数量 <span class="required">*</span></label>
+                <input type="number" th:field="*{quantity}" id="quantityInput" min="1" max="99" oninput="calcAmount()" required>
+                <p class="field-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}"></p>
+            </div>
+
+            <div class="form-group">
+                <label>订单状态</label>
+                <select th:field="*{status}">
+                    <option value="待服务">待服务</option>
+                    <option value="服务中">服务中</option>
+                    <option value="已完成">已完成</option>
+                    <option value="已取消">已取消</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>服务地址 <span class="required">*</span></label>
+                <input type="text" th:field="*{address}" placeholder="请填写详细上门地址" maxlength="255" required>
+                <p class="field-error" th:if="${#fields.hasErrors('address')}" th:errors="*{address}"></p>
+                <div class="amount-hint">预计金额：<strong id="amountPreview">--</strong> 元（按 单价 × 数量 自动计算）</div>
+            </div>
+
+            <div class="form-group full">
+                <label>备注</label>
+                <textarea th:field="*{remark}" placeholder="选填，如客户特殊要求、注意事项等"></textarea>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">提交订单</button>
+            <a th:href="@{/orders}" class="btn btn-ghost">返 回</a>
+        </div>
+    </form>
+    </main>
+</div>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+
+<script>
+    // 根据所选服务项目单价与数量，实时计算预计金额
+    function calcAmount() {
+        var sel = document.getElementById('itemSelect');
+        var price = 0;
+        if (sel && sel.selectedOptions.length > 0 && sel.selectedOptions[0].dataset.price) {
+            price = parseFloat(sel.selectedOptions[0].dataset.price);
+        }
+        var qtyInput = document.getElementById('quantityInput');
+        var qty = qtyInput && qtyInput.value ? parseInt(qtyInput.value, 10) : 1;
+        if (isNaN(qty) || qty < 1) qty = 1;
+        document.getElementById('amountPreview').textContent = (price * qty).toFixed(2);
+    }
+    calcAmount();
+</script>
+</body>
+</html>

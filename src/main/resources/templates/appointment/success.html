@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('预约提交成功')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<main class="container">
+    <div class="success-page">
+        <div class="card success-card">
+            <div class="success-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="m7.5 12.5 3 3 6-7"/>
+                </svg>
+            </div>
+            <h1 class="success-title">预约提交成功</h1>
+            <p class="success-sub">我们已收到您的预约，客服会在服务前与您电话确认，请保持电话畅通。</p>
+
+            <dl class="success-summary">
+                <div class="success-row">
+                    <dt>预约编号</dt>
+                    <dd th:text="'#' + ${appointment.id}">#1001</dd>
+                </div>
+                <div class="success-row">
+                    <dt>服务项目</dt>
+                    <dd th:text="${appointment.item.name}">日常保洁（3小时）</dd>
+                </div>
+                <div class="success-row">
+                    <dt>预约时间</dt>
+                    <dd th:text="${appointment.serviceDate} + ' ' + ${appointment.timeSlot}">2026-11-04 上午</dd>
+                </div>
+                <div class="success-row">
+                    <dt>服务地址</dt>
+                    <dd th:text="${appointment.address}">上海市某某区</dd>
+                </div>
+                <div class="success-row">
+                    <dt>联系人</dt>
+                    <dd th:text="${appointment.customerName} + '　' + ${appointment.customerPhone}">张女士 13800000000</dd>
+                </div>
+                <div class="success-row">
+                    <dt>当前状态</dt>
+                    <dd><span class="badge badge-warning" th:text="${appointment.status}">待确认</span></dd>
+                </div>
+            </dl>
+
+            <div class="success-actions">
+                <a th:href="@{/appointments}" class="btn btn-primary">查看我的预约</a>
+                <a th:href="@{/appointments/new}" class="btn btn-secondary">再约一单</a>
+                <a th:href="@{/}" class="btn btn-ghost">返回首页</a>
+            </div>
+        </div>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

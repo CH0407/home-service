@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('服务项目管理')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<div class="container app-shell">
+    <aside th:replace="~{fragments/sidebar :: sidebar}"></aside>
+    <main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">服务项目管理</h1>
+            <p class="page-sub">共 <span th:text="${itemPage.totalElements}">0</span> 个服务项目</p>
+        </div>
+        <a th:href="@{/items/new}" class="btn btn-primary">+ 新增服务项目</a>
+    </div>
+
+    <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+    <div class="alert alert-error" th:if="${error}" th:text="${error}"></div>
+
+    <!-- 多条件查询 -->
+    <form class="filter-bar" th:action="@{/items}" method="get">
+        <div class="filter-item">
+            <label>关键词</label>
+            <input type="text" name="keyword" th:value="${keyword}" placeholder="项目名称 / 分类">
+        </div>
+        <div class="filter-item">
+            <label>服务分类</label>
+            <select name="category">
+                <option value="">全部分类</option>
+                <option value="保洁清洗" th:selected="${category == '保洁清洗'}">保洁清洗</option>
+                <option value="家电维修" th:selected="${category == '家电维修'}">家电维修</option>
+                <option value="母婴护理" th:selected="${category == '母婴护理'}">母婴护理</option>
+                <option value="老人陪护" th:selected="${category == '老人陪护'}">老人陪护</option>
+                <option value="烹饪保姆" th:selected="${category == '烹饪保姆'}">烹饪保姆</option>
+                <option value="搬家搬运" th:selected="${category == '搬家搬运'}">搬家搬运</option>
+                <option value="其他" th:selected="${category == '其他'}">其他</option>
+            </select>
+        </div>
+        <div class="filter-item">
+            <label>上架状态</label>
+            <select name="status">
+                <option value="">全部状态</option>
+                <option value="上架" th:selected="${status == '上架'}">上架</option>
+                <option value="下架" th:selected="${status == '下架'}">下架</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">查询</button>
+            <a th:href="@{/items}" class="btn btn-ghost">重置</a>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>项目名称</th>
+                    <th>分类</th>
+                    <th>单价</th>
+                    <th>计价单位</th>
+                    <th>时长（分钟）</th>
+                    <th>状态</th>
+                    <th>服务描述</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="item : ${itemPage.content}">
+                    <td data-label="ID" th:text="${item.id}">1</td>
+                    <td data-label="项目名称" th:text="${item.name}">日常保洁</td>
+                    <td data-label="分类"><span class="badge badge-info" th:text="${item.category}">保洁清洗</span></td>
+                    <td data-label="单价" th:text="'¥' + ${#numbers.formatDecimal(item.price, 1, 2)}">¥199.00</td>
+                    <td data-label="计价单位" th:text="${item.unit}">次</td>
+                    <td data-label="时长（分钟）" th:text="${item.duration} != null ? ${item.duration} : '-'">120</td>
+                    <td data-label="状态">
+                        <span class="badge"
+                              th:classappend="${item.status == '上架'} ? 'badge-success' : 'badge-gray'"
+                              th:text="${item.status}">上架</span>
+                    </td>
+                    <td data-label="服务描述" th:text="${#strings.isEmpty(item.description) ? '-' : #strings.abbreviate(item.description, 30)}">全屋清洁消毒</td>
+                    <td class="actions" data-label="操作">
+                        <a th:href="@{/items/edit/{id}(id=${item.id})}" class="btn-small">编辑</a>
+                        <form th:action="@{/items/delete/{id}(id=${item.id})}" method="post"
+                              onsubmit="return confirm('确定要删除该服务项目吗？');">
+                            <button type="submit" class="btn-small btn-danger">删除</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr th:if="${itemPage.totalElements == 0}">
+                    <td colspan="9" class="empty">
+                        未找到符合条件的服务项目，请调整筛选条件或
+                        <a th:href="@{/items}">清空筛选</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager" th:if="${itemPage.totalPages > 0}">
+            <span class="pager-info">
+                共 <strong th:text="${itemPage.totalElements}">0</strong> 条 · 第
+                <strong th:text="${itemPage.number + 1}">1</strong> / <span th:text="${itemPage.totalPages}">1</span> 页
+            </span>
+            <div class="pager-links">
+                <a th:if="${itemPage.hasPrevious()}"
+                   th:href="@{/items(keyword=${keyword},category=${category},status=${status},page=${itemPage.number})}">上一页</a>
+                <span class="pager-disabled" th:unless="${itemPage.hasPrevious()}">上一页</span>
+                <a th:each="i : ${#numbers.sequence(1, itemPage.totalPages)}"
+                   th:href="@{/items(keyword=${keyword},category=${category},status=${status},page=${i})}"
+                   th:classappend="${i == itemPage.number + 1} ? 'current'" th:text="${i}">1</a>
+                <a th:if="${itemPage.hasNext()}"
+                   th:href="@{/items(keyword=${keyword},category=${category},status=${status},page=${itemPage.number + 2})}">下一页</a>
+                <span class="pager-disabled" th:unless="${itemPage.hasNext()}">下一页</span>
+            </div>
+        </div>
+    </div>
+    </main>
+</div>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

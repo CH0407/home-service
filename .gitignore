@@ -1,0 +1,16 @@
+# Maven 构建产物
+target/
+
+# IDE 配置
+.idea/
+*.iml
+.vscode/
+
+# 日志与系统文件
+*.log
+.DS_Store
+Thumbs.db
+
+# 本地截图与数据库备份
+.screenshots/
+backend/db/backup/

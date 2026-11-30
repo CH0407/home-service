@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('站内通知')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<div class="container app-shell">
+    <aside th:replace="~{fragments/sidebar :: sidebar}"></aside>
+    <main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">站内通知</h1>
+            <p class="page-sub">共 <span th:text="${#lists.size(notifications)}">0</span> 条通知，未读
+                <strong th:text="${unreadCount}">0</strong> 条</p>
+        </div>
+        <form th:if="${unreadCount > 0}" th:action="@{/notifications/read-all}" method="post">
+            <button type="submit" class="btn btn-secondary">全部标为已读</button>
+        </form>
+    </div>
+
+    <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+    <div class="alert alert-error" th:if="${error}" th:text="${error}"></div>
+
+    <div class="card" th:if="${#lists.isEmpty(notifications)}">
+        <div class="empty-state">
+            <h2>暂无通知</h2>
+            <p class="muted">提交入驻申请后，审核结果会在这里通知您。</p>
+            <a th:href="@{/my-application}" class="btn btn-primary">查看我的申请</a>
+        </div>
+    </div>
+
+    <div class="notice-list" th:if="${not #lists.isEmpty(notifications)}">
+        <article class="notice-item" th:each="notice : ${notifications}"
+                 th:classappend="${!notice.readFlag} ? 'notice-unread'">
+            <div class="notice-head">
+                <span class="badge"
+                      th:classappend="${notice.type == '审核结果'} ? 'badge-success' : 'badge-info'"
+                      th:text="${notice.type}">审核结果</span>
+                <span class="notice-title" th:text="${notice.title}">入驻申请审核通过</span>
+                <span class="notice-dot" th:if="${!notice.readFlag}">未读</span>
+                <span class="notice-time"
+                      th:text="${#temporals.format(notice.createdAt, 'yyyy-MM-dd HH:mm')}">2026-11-03 11:00</span>
+            </div>
+            <p class="notice-content" th:text="${notice.content}">通知内容</p>
+        </article>
+    </div>
+    </main>
+</div>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

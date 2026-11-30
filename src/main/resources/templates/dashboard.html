@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('工作台')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<div class="container app-shell">
+    <aside th:replace="~{fragments/sidebar :: sidebar}"></aside>
+    <main class="app-main">
+
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">管理工作台</h1>
+            <p class="page-sub" th:text="${'欢迎回来，' + (session.loginUser.nickname != null ? session.loginUser.nickname : session.loginUser.username)}">欢迎回来</p>
+        </div>
+        <div class="header-actions">
+            <a th:href="@{/orders/new}" class="btn btn-primary">+ 创建订单</a>
+        </div>
+    </div>
+
+    <!-- 数据概览 -->
+    <section class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">服务人员</div>
+            <div class="stat-value" th:text="${staffCount}">0</div>
+            <a th:href="@{/staffs}" class="stat-link">查看详情</a>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">服务项目</div>
+            <div class="stat-value" th:text="${itemCount}">0</div>
+            <a th:href="@{/items}" class="stat-link">查看详情</a>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">订单总数</div>
+            <div class="stat-value" th:text="${orderCount}">0</div>
+            <div class="stat-sub" th:text="'有效金额 ¥' + ${#numbers.formatDecimal(revenue, 1, 2)}">有效金额 ¥0.00</div>
+            <a th:href="@{/orders}" class="stat-link">查看详情</a>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">预约记录</div>
+            <div class="stat-value" th:text="${appointmentCount}">0</div>
+            <div class="stat-sub" th:text="'待确认 ' + ${pendingAppointmentCount} + ' 条'">待确认 0 条</div>
+            <a th:href="@{/appointments}" class="stat-link">查看详情</a>
+        </div>
+    </section>
+
+    <!-- 最新订单 -->
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">最新订单</h2>
+            <a th:href="@{/orders}" class="btn btn-small btn-secondary">全部订单</a>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th>订单编号</th>
+                    <th>客户</th>
+                    <th>服务项目</th>
+                    <th>上门时间</th>
+                    <th>金额</th>
+                    <th>状态</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="order : ${recentOrders}">
+                    <td data-label="订单编号" th:text="${order.orderNo}">HO20261101090000001</td>
+                    <td data-label="客户" th:text="${order.customerName}">张三</td>
+                    <td data-label="服务项目" th:text="${order.item.name}">日常保洁</td>
+                    <td data-label="上门时间" th:text="${#temporals.format(order.serviceTime, 'yyyy-MM-dd HH:mm')}">2026-11-02 09:00</td>
+                    <td data-label="金额" th:text="'¥' + ${#numbers.formatDecimal(order.totalAmount, 1, 2)}">¥199.00</td>
+                    <td data-label="状态">
+                        <span class="badge"
+                              th:classappend="${order.status == '已完成'} ? 'badge-success' : (${order.status == '已取消'} ? 'badge-gray' : (${order.status == '服务中'} ? 'badge-info' : 'badge-warning'))"
+                              th:text="${order.status}">待服务</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(recentOrders)}">
+                    <td colspan="6" class="empty">暂无订单数据，点击右上角"创建订单"开始下单</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- 最新预约 -->
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">最新预约</h2>
+            <a th:href="@{/appointments}" class="btn btn-small btn-secondary">全部预约</a>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th>客户</th>
+                    <th>预约项目</th>
+                    <th>预约日期</th>
+                    <th>时间段</th>
+                    <th>状态</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="appointment : ${recentAppointments}">
+                    <td data-label="客户">
+                        <span th:text="${appointment.customerName}">张三</span>
+                        <br>
+                        <span class="muted" th:text="${appointment.customerPhone}">13800000000</span>
+                    </td>
+                    <td data-label="预约项目" th:text="${appointment.item.name}">空调清洗</td>
+                    <td data-label="预约日期" th:text="${#temporals.format(appointment.serviceDate, 'yyyy-MM-dd')}">2026-11-03</td>
+                    <td data-label="时间段" th:text="${appointment.timeSlot}">上午（08:00-12:00）</td>
+                    <td data-label="状态">
+                        <span class="badge"
+                              th:classappend="${appointment.status == '已完成'} ? 'badge-success' : (${appointment.status == '已取消'} ? 'badge-gray' : (${appointment.status == '已确认'} ? 'badge-info' : 'badge-warning'))"
+                              th:text="${appointment.status}">待确认</span>
+                    </td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(recentAppointments)}">
+                    <td colspan="5" class="empty">暂无预约记录，可前往"预约管理"登记客户预约</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- 站内通知 -->
+    <section class="card" th:if="${recentNotifications != null and not #lists.isEmpty(recentNotifications)}">
+        <div class="card-header">
+            <h2 class="card-title">消息通知</h2>
+            <a th:href="@{/notifications}" class="btn btn-small btn-secondary">全部通知</a>
+        </div>
+        <div class="notice-list notice-list-compact">
+            <article class="notice-item" th:each="notice : ${recentNotifications}"
+                     th:classappend="${!notice.readFlag} ? 'notice-unread'">
+                <div class="notice-head">
+                    <span class="badge"
+                          th:classappend="${notice.type == '审核结果'} ? 'badge-success' : 'badge-info'"
+                          th:text="${notice.type}">审核结果</span>
+                    <span class="notice-title" th:text="${notice.title}">入驻申请审核通过</span>
+                    <span class="notice-time"
+                          th:text="${#temporals.format(notice.createdAt, 'MM-dd HH:mm')}">11-03 11:00</span>
+                </div>
+                <p class="notice-content" th:text="${notice.content}">通知内容</p>
+            </article>
+        </div>
+    </section>
+
+    <!-- 快捷操作 -->
+    <section class="card">
+        <div class="card-header">
+            <h2 class="card-title">快捷操作</h2>
+        </div>
+        <div class="quick-grid">
+            <a th:href="@{/apply}" class="quick-item">
+                <strong>家政人员入驻申请</strong>
+                <span>提交资质资料，审核通过后获得接单权限</span>
+            </a>
+            <a th:href="@{/my-application}" class="quick-item">
+                <strong>我的入驻申请</strong>
+                <span>查看审核进度、审核结果与驳回原因</span>
+            </a>
+            <a th:href="@{/staffs/new}" class="quick-item">
+                <strong>新增服务人员</strong>
+                <span>录入保洁、维修、月嫂等服务人员档案</span>
+            </a>
+            <a th:href="@{/items/new}" class="quick-item">
+                <strong>新增服务项目</strong>
+                <span>维护服务项目、分类与价格信息</span>
+            </a>
+            <a th:href="@{/orders/new}" class="quick-item">
+                <strong>创建订单</strong>
+                <span>为客户下单并自动计算服务金额</span>
+            </a>
+            <a th:href="@{/appointments/new}" class="quick-item">
+                <strong>新增预约</strong>
+                <span>登记客户上门服务预约记录</span>
+            </a>
+        </div>
+    </section>
+
+    </main>
+</div>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

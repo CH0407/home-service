@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('用户登录')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<main class="container auth-wrap">
+    <div class="card auth-card">
+        <div class="auth-head">
+            <h1 class="auth-title">欢迎回来</h1>
+            <p class="auth-sub">普通用户登录后进入工作台，管理员登录后进入管理后台</p>
+        </div>
+
+        <div class="alert alert-error" th:if="${error}" th:text="${error}"></div>
+        <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+
+        <form th:action="@{/login}" method="post">
+            <div class="form-group">
+                <label for="username">用户名</label>
+                <input type="text" id="username" name="username" th:value="${username}"
+                       placeholder="请输入用户名" autocomplete="username" required autofocus>
+            </div>
+            <div class="form-group">
+                <label for="password">密码</label>
+                <input type="password" id="password" name="password"
+                       placeholder="请输入密码" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">登录</button>
+        </form>
+
+        <p class="auth-switch">还没有账号？<a th:href="@{/register}">立即注册</a></p>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

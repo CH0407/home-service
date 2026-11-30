@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('专业家政上门服务')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<main class="container">
+
+    <!-- 首屏横幅：文案 + 实景图 -->
+    <section class="hero home-hero hero-split">
+        <div class="hero-content">
+            <span class="hero-badge">专业家政 · 持证上岗</span>
+            <h1>让专业家政服务，走进每一个家庭</h1>
+            <p>保洁清洗、家电维修、母婴护理、老人陪护……在线预约、明码标价、服务全程跟踪，为您和家人提供省心可靠的上门服务。</p>
+            <div class="hero-actions">
+                <a th:href="@{/appointments/new}" class="btn btn-light btn-lg">立即预约服务</a>
+                <a href="#services" class="btn btn-outline-light btn-lg">浏览服务项目</a>
+            </div>
+            <ul class="hero-points">
+                <li>实名认证</li>
+                <li>明码标价</li>
+                <li>服务可追踪</li>
+            </ul>
+        </div>
+        <figure class="hero-media">
+            <img th:src="@{/images/home/hero.jpg}" src="/images/home/hero.jpg"
+                 alt="家政服务人员携带清洁工具上门服务" width="1280" height="720"
+                 fetchpriority="high" decoding="async">
+            <figcaption class="hero-media-note">服务时间 08:00 - 21:00</figcaption>
+        </figure>
+    </section>
+
+    <!-- 服务保障 -->
+    <section class="guarantee-bar" aria-label="服务保障">
+        <div class="guarantee-item">
+            <span class="guarantee-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3 4 6v6c0 4.5 3.2 7.8 8 9 4.8-1.2 8-4.5 8-9V6l-8-3Z"/>
+                    <path d="m9 12 2 2 4-4"/>
+                </svg>
+            </span>
+            <div class="guarantee-text">
+                <strong>实名认证</strong>
+                <span>服务人员均通过平台资质审核</span>
+            </div>
+        </div>
+        <div class="guarantee-item">
+            <span class="guarantee-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20.6 13.4 12 22l-9-9V4h9l8.6 8.6a1.4 1.4 0 0 1 0 2Z"/>
+                    <circle cx="7.6" cy="7.6" r="1.1"/>
+                </svg>
+            </span>
+            <div class="guarantee-text">
+                <strong>明码标价</strong>
+                <span>项目单价公开，无隐形收费</span>
+            </div>
+        </div>
+        <div class="guarantee-item">
+            <span class="guarantee-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path d="M12 7v5l3 2"/>
+                </svg>
+            </span>
+            <div class="guarantee-text">
+                <strong>准时上门</strong>
+                <span>按预约时间段上门服务</span>
+            </div>
+        </div>
+        <div class="guarantee-item">
+            <span class="guarantee-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="9"/>
+                    <path d="m8 12 3 3 5-6"/>
+                </svg>
+            </span>
+            <div class="guarantee-text">
+                <strong>服务验收</strong>
+                <span>完成验收后再确认订单</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- 平台数据 -->
+    <section class="feature-strip">
+        <div class="feature-item">
+            <strong th:text="${staffCount}">0</strong>
+            <span>位专业服务人员</span>
+        </div>
+        <div class="feature-item">
+            <strong th:text="${itemCount}">0</strong>
+            <span>项在售服务项目</span>
+        </div>
+        <div class="feature-item">
+            <strong th:text="${orderCount}">0</strong>
+            <span>笔累计服务订单</span>
+        </div>
+        <div class="feature-item">
+            <strong>4.8<span class="unit">分</span></strong>
+            <span>平均服务评分</span>
+        </div>
+    </section>
+
+    <!-- 服务项目 -->
+    <section id="services" class="section">
+        <div class="section-header">
+            <div>
+                <h2 class="section-title">热门服务项目</h2>
+                <p class="section-sub">标准化服务流程，价格透明，可按需预约上门</p>
+            </div>
+            <a th:href="@{/appointments/new}" class="btn btn-secondary">快速预约</a>
+        </div>
+
+        <div class="service-grid service-grid-media">
+            <article class="service-card service-card-media" th:each="item : ${featuredItems}">
+                <div class="service-media">
+                    <img th:src="${item.category == '保洁清洗'
+                            ? '/images/services/cleaning.jpg'
+                            : (item.category == '家电维修'
+                                ? '/images/services/appliance.jpg'
+                                : '/images/services/default.jpg')}"
+                         src="/images/services/default.jpg"
+                         th:alt="${item.name} + '服务实景'" width="1280" height="720"
+                         loading="lazy" decoding="async">
+                    <span class="service-media-tag" th:text="${item.category}">保洁清洗</span>
+                </div>
+                <div class="service-body">
+                    <div class="service-card-head">
+                        <h3 class="service-name" th:text="${item.name}">日常保洁</h3>
+                        <span class="badge badge-success" th:if="${item.status == '上架'}">可预约</span>
+                    </div>
+                    <p class="service-desc"
+                       th:text="${#strings.isEmpty(item.description) ? '专业服务人员上门，服务规范、过程透明，让您省心省力。' : #strings.abbreviate(item.description, 48)}">
+                        专业服务人员上门，服务规范、过程透明。
+                    </p>
+                    <p class="service-assure">平台认证 · 服务后验收</p>
+                    <div class="service-meta">
+                        <span class="service-price">
+                            ¥<span th:text="${#numbers.formatDecimal(item.price, 1, 2)}">199.00</span>
+                            <small th:text="'/' + ${item.unit}">/次</small>
+                        </span>
+                        <span class="service-duration" th:if="${item.duration != null}" th:text="'约 ' + ${item.duration} + ' 分钟'">约 120 分钟</span>
+                    </div>
+                    <a th:href="@{/appointments/new(itemId=${item.id})}" class="btn btn-primary btn-block">预约此服务</a>
+                </div>
+            </article>
+
+            <article class="service-card service-help-card" th:if="${#lists.size(featuredItems) < 3}">
+                <h3 class="service-name">没找到合适的服务？</h3>
+                <p class="service-desc">说明您的具体需求与上门时间，平台会协助匹配专业服务人员。</p>
+                <div class="service-meta">
+                    <span class="service-duration">支持保洁、维修、陪护等多类需求</span>
+                </div>
+                <a th:href="@{/appointments/new}" class="btn btn-secondary btn-block">提交服务需求</a>
+            </article>
+        </div>
+
+        <div class="card empty-card" th:if="${#lists.isEmpty(featuredItems)}">
+            <p class="empty">暂无可预约的服务项目，请登录后台添加服务项目后再试。</p>
+        </div>
+    </section>
+
+    <!-- 专业服务团队（入驻申请审核通过后自动展示） -->
+    <section class="section" th:if="${not #lists.isEmpty(teamStaff)}">
+        <div class="section-header">
+            <div>
+                <h2 class="section-title">专业服务团队</h2>
+                <p class="section-sub">全部服务人员均通过平台资质审核，持证上岗、服务规范</p>
+            </div>
+            <a th:href="@{/apply}" class="btn btn-secondary">我要成为服务人员</a>
+        </div>
+        <div class="team-grid">
+            <article class="team-card" th:each="s : ${teamStaff}">
+                <div class="team-avatar-wrap">
+                    <div class="team-avatar" th:text="${#strings.substring(s.name, 0, 1)}">李</div>
+                    <span class="team-verified" title="已通过平台资质审核">✓</span>
+                </div>
+                <h3 class="team-name" th:text="${s.name}">李阿姨</h3>
+                <span class="badge badge-info" th:text="${s.serviceType}">保洁清洗</span>
+                <p class="team-meta">
+                    <span th:text="${s.yearsOfExperience != null} ? '从业 ' + ${s.yearsOfExperience} + ' 年' : '服务经验丰富'">从业 5 年</span>
+                    <span th:if="${s.rating != null}" th:text="' · 评分 ' + ${#numbers.formatDecimal(s.rating, 1, 1)}">· 评分 4.8</span>
+                </p>
+            </article>
+        </div>
+    </section>
+
+    <!-- 服务流程 -->
+    <section class="section">
+        <div class="section-header">
+            <div>
+                <h2 class="section-title">四步完成上门服务</h2>
+                <p class="section-sub">流程清晰、响应及时，服务进度随时可查</p>
+            </div>
+        </div>
+        <div class="process-grid">
+            <div class="process-step">
+                <span class="step-no">01</span>
+                <h3>在线预约</h3>
+                <p>选择服务项目、上门时间与地址，一分钟提交预约。</p>
+            </div>
+            <div class="process-step">
+                <span class="step-no">02</span>
+                <h3>专人确认</h3>
+                <p>客服确认订单信息，匹配专业服务人员并告知上门时间。</p>
+            </div>
+            <div class="process-step">
+                <span class="step-no">03</span>
+                <h3>专业上门</h3>
+                <p>服务人员按约定时间上门，规范作业、过程透明。</p>
+            </div>
+            <div class="process-step">
+                <span class="step-no">04</span>
+                <h3>服务完成</h3>
+                <p>验收服务成果，订单状态实时更新，售后随时响应。</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- 底部引导 -->
+    <section class="cta-band">
+        <div>
+            <h2>开始管理您的家政服务业务</h2>
+            <p>登录工作台即可管理服务人员、服务项目、订单与预约，并通过数据统计了解经营情况。</p>
+        </div>
+        <div class="cta-actions" th:if="${session.loginUser == null}">
+            <a th:href="@{/register}" class="btn btn-light btn-lg">免费注册</a>
+            <a th:href="@{/login}" class="btn btn-outline-light btn-lg">立即登录</a>
+        </div>
+        <div class="cta-actions" th:if="${session.loginUser != null and session.loginUser.role != 'ADMIN'}">
+            <a th:href="@{/dashboard}" class="btn btn-light btn-lg">进入工作台</a>
+            <a th:href="@{/statistics}" class="btn btn-outline-light btn-lg">查看数据统计</a>
+        </div>
+        <div class="cta-actions" th:if="${session.loginUser != null and session.loginUser.role == 'ADMIN'}">
+            <a th:href="@{/admin}" class="btn btn-light btn-lg">进入管理后台</a>
+        </div>
+    </section>
+
+</main>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>

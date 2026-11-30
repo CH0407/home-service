@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<!-- 登录后控制台侧栏：≤1024px 折叠为可展开的导航面板 -->
+<body>
+<aside class="app-sidebar" th:fragment="sidebar">
+    <details class="sidebar-drawer" open>
+        <summary class="sidebar-summary">
+            <span>控制台导航</span>
+            <span class="sidebar-summary-hint">展开 / 收起</span>
+        </summary>
+        <nav class="sidebar-nav" aria-label="控制台导航">
+            <p class="sidebar-group">概览</p>
+            <a th:href="@{/dashboard}" class="sidebar-link"
+               th:classappend="${activeNav == 'dashboard'} ? 'active'">工作台</a>
+            <a th:href="@{/statistics}" class="sidebar-link"
+               th:classappend="${activeNav == 'statistics'} ? 'active'">数据统计</a>
+
+            <p class="sidebar-group">业务</p>
+            <a th:href="@{/orders}" class="sidebar-link"
+               th:classappend="${activeNav == 'order'} ? 'active'">订单管理</a>
+            <a th:href="@{/appointments}" class="sidebar-link"
+               th:classappend="${activeNav == 'appointment'} ? 'active'">预约管理</a>
+            <a th:href="@{/items}" class="sidebar-link"
+               th:classappend="${activeNav == 'item'} ? 'active'">服务项目</a>
+            <a th:href="@{/staffs}" class="sidebar-link"
+               th:classappend="${activeNav == 'staff'} ? 'active'">服务人员</a>
+
+            <p class="sidebar-group">账号</p>
+            <a th:href="@{/my-application}" class="sidebar-link"
+               th:classappend="${activeNav == 'apply'} ? 'active'">我的入驻申请</a>
+            <a th:href="@{/notifications}" class="sidebar-link"
+               th:classappend="${activeNav == 'notification'} ? 'active'">
+                消息通知
+                <span class="nav-badge" th:if="${unreadNotificationCount > 0}"
+                      th:text="${unreadNotificationCount}">1</span>
+            </a>
+            <a th:href="@{/logout}" class="sidebar-link sidebar-logout">退出登录</a>
+        </nav>
+    </details>
+</aside>
+</body>
+</html>

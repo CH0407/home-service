@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/common :: head('服务人员管理')}"></head>
+<body>
+<header th:replace="~{fragments/common :: navbar}"></header>
+
+<div class="container app-shell">
+    <aside th:replace="~{fragments/sidebar :: sidebar}"></aside>
+    <main class="app-main">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">服务人员管理</h1>
+            <p class="page-sub">共 <span th:text="${staffPage.totalElements}">0</span> 位服务人员</p>
+        </div>
+        <a th:href="@{/staffs/new}" class="btn btn-primary">+ 新增服务人员</a>
+    </div>
+
+    <div class="alert alert-success" th:if="${success}" th:text="${success}"></div>
+    <div class="alert alert-error" th:if="${error}" th:text="${error}"></div>
+
+    <!-- 多条件查询 -->
+    <form class="filter-bar" th:action="@{/staffs}" method="get">
+        <div class="filter-item">
+            <label>关键词</label>
+            <input type="text" name="keyword" th:value="${keyword}" placeholder="姓名 / 联系电话">
+        </div>
+        <div class="filter-item">
+            <label>服务类型</label>
+            <select name="serviceType">
+                <option value="">全部类型</option>
+                <option value="保洁清洗" th:selected="${serviceType == '保洁清洗'}">保洁清洗</option>
+                <option value="家电维修" th:selected="${serviceType == '家电维修'}">家电维修</option>
+                <option value="母婴护理" th:selected="${serviceType == '母婴护理'}">母婴护理</option>
+                <option value="老人陪护" th:selected="${serviceType == '老人陪护'}">老人陪护</option>
+                <option value="烹饪保姆" th:selected="${serviceType == '烹饪保姆'}">烹饪保姆</option>
+                <option value="搬家搬运" th:selected="${serviceType == '搬家搬运'}">搬家搬运</option>
+                <option value="其他" th:selected="${serviceType == '其他'}">其他</option>
+            </select>
+        </div>
+        <div class="filter-item">
+            <label>在职状态</label>
+            <select name="status">
+                <option value="">全部状态</option>
+                <option value="在职" th:selected="${status == '在职'}">在职</option>
+                <option value="离职" th:selected="${status == '离职'}">离职</option>
+            </select>
+        </div>
+        <div class="filter-actions">
+            <button type="submit" class="btn btn-primary">查询</button>
+            <a th:href="@{/staffs}" class="btn btn-ghost">重置</a>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>姓名</th>
+                    <th>性别</th>
+                    <th>联系电话</th>
+                    <th>服务类型</th>
+                    <th>从业年限</th>
+                    <th>评分</th>
+                    <th>入职日期</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="staff : ${staffPage.content}">
+                    <td data-label="ID" th:text="${staff.id}">1</td>
+                    <td data-label="姓名" th:text="${staff.name}">张三</td>
+                    <td data-label="性别" th:text="${staff.gender}">女</td>
+                    <td data-label="联系电话" th:text="${staff.phone}">13800000000</td>
+                    <td data-label="服务类型"><span class="badge badge-info" th:text="${staff.serviceType}">保洁清洗</span></td>
+                    <td data-label="从业年限" th:text="${staff.yearsOfExperience} != null ? ${staff.yearsOfExperience} + ' 年' : '-'">5 年</td>
+                    <td data-label="评分" th:text="${staff.rating} != null ? ${#numbers.formatDecimal(staff.rating, 1, 1)} + ' 分' : '-'">4.8 分</td>
+                    <td data-label="入职日期" th:text="${staff.hireDate} != null ? ${#temporals.format(staff.hireDate, 'yyyy-MM-dd')} : '-'">2026-01-10</td>
+                    <td data-label="状态">
+                        <span class="badge"
+                              th:classappend="${staff.status == '在职'} ? 'badge-success' : 'badge-gray'"
+                              th:text="${staff.status}">在职</span>
+                    </td>
+                    <td class="actions" data-label="操作">
+                        <a th:href="@{/staffs/edit/{id}(id=${staff.id})}" class="btn-small">编辑</a>
+                        <form th:action="@{/staffs/delete/{id}(id=${staff.id})}" method="post"
+                              onsubmit="return confirm('确定要删除该服务人员吗？');">
+                            <button type="submit" class="btn-small btn-danger">删除</button>
+                        </form>
+                    </td>
+                </tr>
+                <tr th:if="${staffPage.totalElements == 0}">
+                    <td colspan="10" class="empty">
+                        未找到符合条件的服务人员，请调整筛选条件或
+                        <a th:href="@{/staffs}">清空筛选</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 分页 -->
+        <div class="pager" th:if="${staffPage.totalPages > 0}">
+            <span class="pager-info">
+                共 <strong th:text="${staffPage.totalElements}">0</strong> 条 · 第
+                <strong th:text="${staffPage.number + 1}">1</strong> / <span th:text="${staffPage.totalPages}">1</span> 页
+            </span>
+            <div class="pager-links">
+                <a th:if="${staffPage.hasPrevious()}"
+                   th:href="@{/staffs(keyword=${keyword},serviceType=${serviceType},status=${status},page=${staffPage.number})}">上一页</a>
+                <span class="pager-disabled" th:unless="${staffPage.hasPrevious()}">上一页</span>
+                <a th:each="i : ${#numbers.sequence(1, staffPage.totalPages)}"
+                   th:href="@{/staffs(keyword=${keyword},serviceType=${serviceType},status=${status},page=${i})}"
+                   th:classappend="${i == staffPage.number + 1} ? 'current'" th:text="${i}">1</a>
+                <a th:if="${staffPage.hasNext()}"
+                   th:href="@{/staffs(keyword=${keyword},serviceType=${serviceType},status=${status},page=${staffPage.number + 2})}">下一页</a>
+                <span class="pager-disabled" th:unless="${staffPage.hasNext()}">下一页</span>
+            </div>
+        </div>
+    </div>
+    </main>
+</div>
+
+<footer th:replace="~{fragments/common :: footer}"></footer>
+</body>
+</html>
