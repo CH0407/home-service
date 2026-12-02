@@ -14,3 +14,7 @@ Thumbs.db
 # 本地截图与数据库备份
 .screenshots/
 backend/db/backup/
+
+# 环境变量与前端依赖
+.env
+node_modules/
