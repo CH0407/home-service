@@ -1,0 +1,31 @@
+:root {
+  --hs-primary: #2563eb;
+  --hs-bg: #f5f7fb;
+  --hs-text: #1f2937;
+  --hs-text-muted: #6b7280;
+  --hs-radius: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at 12% 18%, #e0ecff 0%, transparent 45%),
+    radial-gradient(circle at 88% 10%, #e6f7f1 0%, transparent 40%), var(--hs-bg);
+  color: var(--hs-text);
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--hs-primary);
+  text-decoration: none;
+}

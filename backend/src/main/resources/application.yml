@@ -1,0 +1,15 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: homeservice-backend
+  profiles:
+    # 默认使用 standalone：不连接数据库，保证 /api/health 可直接启动
+    default: standalone
+
+app:
+  jwt:
+    # 仅占位，实际值从环境变量注入，禁止提交真实密钥
+    secret: ${JWT_SECRET:dev-only-change-me}
+    expiration-minutes: 120
