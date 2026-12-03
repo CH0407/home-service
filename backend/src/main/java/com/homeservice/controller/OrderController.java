@@ -50,7 +50,7 @@ public class OrderController {
     @PostMapping("/orders")
     public ApiResponse<OrderResponse> create(@AuthenticationPrincipal AuthUser user,
                                              @Valid @RequestBody OrderCreateRequest request) {
-        return ApiResponse.ok(orderService.create(user.id(), request));
+        return ApiResponse.ok(orderService.create(user, request));
     }
 
     @PostMapping("/orders/{id}/confirmation")

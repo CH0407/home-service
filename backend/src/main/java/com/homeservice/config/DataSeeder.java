@@ -3,7 +3,10 @@ package com.homeservice.config;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
+import com.homeservice.entity.SysUserPermission;
+import com.homeservice.entity.SysUserPermissionId;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
@@ -12,6 +15,8 @@ import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.SysPermissionRepository;
+import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -25,7 +30,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 开发环境种子数据初始化器。
@@ -35,9 +42,9 @@ import java.util.List;
  *
  * <p>覆盖范围：</p>
  * <ol>
- *     <li>3 个角色：user / admin / superadmin。当前库结构把角色放在 {@code sys_user.role} 列，
- *         尚未建 RBAC 表（{@code sys_role}、{@code sys_permission}），因此这里通过
- *         「每个角色至少一个代表账号」把角色落到数据上；权限点与角色的映射留待第 5 课补齐。</li>
+ *     <li>3 个角色：user / admin / superadmin。当前库结构把角色放在 {@code sys_user.role} 列；
+ *         权限点写入 {@code sys_permission}，管理员授权写入 {@code sys_user_permission}，
+ *         超级管理员按角色拥有全部权限（交易类除外），用户与服务人员不写授权表。</li>
  *     <li>10 个服务分类。</li>
  *     <li>22 个测试账号：20 个客户（编号 2024001 - 2024020）、admin01、root01，
  *         统一密码 {@code Test@1234}，密码经 BCrypt 加密后落库，库中不保存明文。</li>
@@ -81,6 +88,8 @@ public class DataSeeder implements CommandLineRunner {
             OrderStatus.REJECTED);
 
     private final SysUserRepository userRepository;
+    private final SysPermissionRepository permissionRepository;
+    private final SysUserPermissionRepository userPermissionRepository;
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceItemRepository itemRepository;
     private final ServiceOrderRepository orderRepository;
@@ -89,15 +98,18 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        log.info("[DataSeeder] 开发环境种子数据初始化开始（账号 / 分类 / 项目 / 订单）");
+        log.info("[DataSeeder] 开发环境种子数据初始化开始（账号 / 权限 / 分类 / 项目 / 订单）");
 
-        List<SysUser> customers = seedRolesAndAccounts();
+        SeedAccounts accounts = seedRolesAndAccounts();
+        Map<String, SysPermission> permissions = seedPermissions();
+        seedAdminPermissions(accounts.admin(), permissions);
         List<ServiceCategory> categories = seedCategories();
         List<ServiceItem> items = seedItems(categories);
-        int createdOrders = seedOrders(customers, items);
+        int createdOrders = seedOrders(accounts.customers(), items);
 
-        log.info("[DataSeeder] 初始化结束：本次新增订单 {} 条；重复启动时已存在的数据会自动跳过",
-                createdOrders);
+        log.info("[DataSeeder] 初始化结束：权限点 {} 个、admin01 授权就绪；本次新增订单 {} 条；"
+                        + "重复启动时已存在的数据会自动跳过",
+                permissions.size(), createdOrders);
     }
 
     // ------------------------------------------------------------------
@@ -114,7 +126,7 @@ public class DataSeeder implements CommandLineRunner {
      *     <li>{@code superadmin} → {@link UserRole#SUPER_ADMIN}，代表账号 root01。</li>
      * </ul>
      */
-    private List<SysUser> seedRolesAndAccounts() {
+    private SeedAccounts seedRolesAndAccounts() {
         List<SysUser> customers = new ArrayList<>(CUSTOMER_COUNT);
         int created = 0;
 
@@ -135,10 +147,9 @@ public class DataSeeder implements CommandLineRunner {
         SysUser admin = ensureAccount(ADMIN_USERNAME, "13800000091", "测试管理员", UserRole.ADMIN);
         SysUser root = ensureAccount(ROOT_USERNAME, "13800000092", "测试超级管理员", UserRole.SUPER_ADMIN);
 
-        log.info("[DataSeeder] 角色就绪：user（{} 个客户账号，本次新增 {}）/ admin（{}）/ superadmin（{}）；"
-                        + "权限点与角色的映射待第 5 课补齐",
+        log.info("[DataSeeder] 角色就绪：user（{} 个客户账号，本次新增 {}）/ admin（{}）/ superadmin（{}）",
                 customers.size(), created, admin.getUsername(), root.getUsername());
-        return customers;
+        return new SeedAccounts(customers, admin, root);
     }
 
     /** 按 username 幂等创建账号；已存在则直接返回。 */
@@ -157,7 +168,100 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     // ------------------------------------------------------------------
-    // 2. 服务分类
+    // 2. 权限字典 + 管理员授权
+    // ------------------------------------------------------------------
+
+    /**
+     * 幂等初始化权限字典：按 {@code code} 查重，不存在则新增，存在则同步名称、模块、类型与说明。
+     *
+     * <p>权限点与 docs/04-权限.md 第一节完全一致；{@code type} 取 菜单 / 操作 / 数据。</p>
+     */
+    private Map<String, SysPermission> seedPermissions() {
+        Map<String, SysPermission> permissions = new LinkedHashMap<>();
+        int created = 0;
+        int updated = 0;
+
+        for (PermissionSeed seed : PERMISSION_SEEDS) {
+            SysPermission permission = permissionRepository.findByCode(seed.code()).orElse(null);
+            if (permission == null) {
+                permission = new SysPermission();
+                permission.setCode(seed.code());
+                permission.setName(seed.name());
+                permission.setModule(seed.module());
+                permission.setType(seed.type());
+                permission.setDescription(seed.description());
+                permission = permissionRepository.save(permission);
+                created++;
+            } else if (syncPermission(permission, seed)) {
+                permissionRepository.save(permission);
+                updated++;
+            }
+            permissions.put(seed.code(), permission);
+        }
+
+        log.info("[DataSeeder] 权限点就绪：共 {} 个（本次新增 {}，同步更新 {}）；"
+                        + "交易类权限不授予管理员/超级管理员",
+                permissions.size(), created, updated);
+        return permissions;
+    }
+
+    /** 文档字段变化时同步字典，保持库内数据与 docs/04-权限.md 一致。 */
+    private boolean syncPermission(SysPermission permission, PermissionSeed seed) {
+        boolean changed = false;
+        if (!seed.name().equals(permission.getName())) {
+            permission.setName(seed.name());
+            changed = true;
+        }
+        if (!seed.module().equals(permission.getModule())) {
+            permission.setModule(seed.module());
+            changed = true;
+        }
+        if (!seed.type().equals(permission.getType())) {
+            permission.setType(seed.type());
+            changed = true;
+        }
+        if (!seed.description().equals(permission.getDescription())) {
+            permission.setDescription(seed.description());
+            changed = true;
+        }
+        return changed;
+    }
+
+    /**
+     * 给 admin01 逐项授予运营管理权限（docs/04-权限.md 第二节 2.3 的 14 项），授权人为 root01。
+     *
+     * <p>超级管理员按角色拥有全部权限（交易类除外），不写 {@code sys_user_permission}；
+     * 用户与服务人员不写授权表。</p>
+     */
+    private int seedAdminPermissions(SysUser admin, Map<String, SysPermission> permissions) {
+        SysUser root = userRepository.findByUsername(ROOT_USERNAME).orElse(null);
+        Long grantedBy = root == null ? null : root.getId();
+        int created = 0;
+
+        for (String code : ADMIN_PERMISSION_CODES) {
+            SysPermission permission = permissions.get(code);
+            if (permission == null) {
+                throw new IllegalStateException("管理员权限点未定义: " + code);
+            }
+            boolean exists = userPermissionRepository
+                    .existsByIdUserIdAndIdPermissionId(admin.getId(), permission.getId());
+            if (!exists) {
+                SysUserPermission grant = new SysUserPermission();
+                grant.setId(new SysUserPermissionId(admin.getId(), permission.getId()));
+                grant.setGrantedBy(grantedBy);
+                userPermissionRepository.save(grant);
+                created++;
+            }
+        }
+
+        log.info("[DataSeeder] 管理员授权就绪：admin01 共 {} 项（本次新增 {}）；"
+                        + "超级管理员按角色全量、不写授权表；用户/服务人员不授权",
+                ADMIN_PERMISSION_CODES.size(), created);
+        return created;
+    }
+
+    // ------------------------------------------------------------------
+    // 3. 服务分类
     // ------------------------------------------------------------------
 
     private List<ServiceCategory> seedCategories() {
@@ -182,7 +286,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     // ------------------------------------------------------------------
-    // 3. 服务项目
+    // 4. 服务项目
     // ------------------------------------------------------------------
 
     /**
@@ -229,7 +333,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     // ------------------------------------------------------------------
-    // 4. 订单
+    // 5. 订单
     // ------------------------------------------------------------------
 
     /**
@@ -329,6 +433,75 @@ public class DataSeeder implements CommandLineRunner {
 
     private record ItemSeed(String name, String summary, int priceFen, String unit, int durationMinutes) {
     }
+
+    private record SeedAccounts(List<SysUser> customers, SysUser admin, SysUser root) {
+    }
+
+    private record PermissionSeed(String code, String name, String module, String type, String description) {
+    }
+
+    private static PermissionSeed perm(String code, String name, String type, String description) {
+        return new PermissionSeed(code, name, code.substring(0, code.indexOf(':')), type, description);
+    }
+
+    /**
+     * 管理员（ADMIN）授权清单，对应 docs/04-权限.md 第二节 2.3 的 14 项运营权限。
+     * 交易类权限（下单、支付、改约、取消本人订单等）永不授予管理员与超级管理员。
+     */
+    private static final List<String> ADMIN_PERMISSION_CODES = List.of(
+            "staff_application:view",
+            "staff_application:review",
+            "item:create",
+            "item:update",
+            "item:status",
+            "item:delete",
+            "order:view_all",
+            "order:confirm_any",
+            "order:reject_any",
+            "order:assign",
+            "order:cancel_any",
+            "order:complete_any",
+            "refund:create",
+            "refund:view");
+
+    /** 权限字典，与 docs/04-权限.md 第一节的 36 个权限点逐条一致。 */
+    private static final List<PermissionSeed> PERMISSION_SEEDS = List.of(
+            perm("auth:register", "注册账号", "操作", "匿名注册普通用户账号，只能创建 USER"),
+            perm("auth:login", "登录换取 Token", "操作", "匿名校验凭证并签发 Token"),
+            perm("auth:logout", "退出登录", "操作", "使当前 Token 失效"),
+            perm("account:view_self", "查看本人账号", "菜单", "查看本人账号基本信息与角色"),
+            perm("account:view_all", "查看管理员账号", "菜单", "查看管理员账号列表与权限概览"),
+            perm("account:create_admin", "创建管理员账号", "操作", "创建 ADMIN 账号"),
+            perm("account:grant_permission", "分配管理员权限", "操作", "覆盖式设置管理员的权限点集合"),
+            perm("catalog:view", "浏览服务目录", "菜单", "浏览启用分类与上架项目及价格"),
+            perm("staff:view_public", "浏览公开人员", "菜单", "浏览审核通过且已公开的服务人员信息"),
+            perm("order:create", "创建订单", "操作", "下单预约；管理员与超级管理员禁止"),
+            perm("order:view_own", "查看本人订单", "菜单", "查看本人相关订单列表与详情"),
+            perm("order:reschedule", "改约", "操作", "修改本人订单上门时间"),
+            perm("order:cancel_quote", "取消扣费试算", "菜单", "查看本人订单取消扣费规则与预计退款"),
+            perm("order:cancel_own", "取消本人订单", "操作", "取消本人订单并按规则扣费"),
+            perm("payment:create", "发起支付", "操作", "对本人已确认订单发起支付；管理员与超级管理员禁止"),
+            perm("payment:view_own", "查询支付结果", "菜单", "查询本人订单支付状态与金额"),
+            perm("payment:callback", "支付渠道回调", "操作", "接收第三方服务端回调，必须验签且幂等"),
+            perm("staff:view_own", "查看本人人员档案", "菜单", "查看本人服务人员档案与被指派订单"),
+            perm("order:confirm_own", "服务人员确认接单", "操作", "被指派服务人员确认接单"),
+            perm("order:reject_assigned", "服务人员拒绝订单", "操作", "被指派服务人员拒绝订单，理由必填"),
+            perm("order:complete_own", "确认服务完成", "操作", "订单客户或被指派人员确认完成"),
+            perm("staff_application:view", "查看入驻申请", "菜单", "分页与详情查看入驻申请及资质"),
+            perm("staff_application:review", "审核入驻申请", "操作", "通过、驳回及批量审核入驻申请"),
+            perm("item:create", "新增服务项目", "操作", "新增服务项目，默认上架"),
+            perm("item:update", "修改服务项目", "操作", "修改服务项目，含调价"),
+            perm("item:status", "上下架服务项目", "操作", "上架或下架服务项目"),
+            perm("item:delete", "删除服务项目", "操作", "删除无关联订单或预约的服务项目"),
+            perm("order:view_all", "查看全部订单", "菜单", "检索并查看全部订单及详情"),
+            perm("order:confirm_any", "管理员确认接单", "操作", "管理员代为确认订单接单"),
+            perm("order:reject_any", "管理员拒绝订单", "操作", "管理员拒绝订单，理由必填"),
+            perm("order:assign", "改派订单", "操作", "改派订单服务人员并同步人员状态"),
+            perm("order:cancel_any", "管理员取消订单", "操作", "管理员取消订单并按规则扣费"),
+            perm("order:complete_any", "管理员确认完成", "操作", "管理员确认订单服务完成"),
+            perm("refund:create", "发起退款", "操作", "对订单发起退款并生成退款单"),
+            perm("refund:view", "查询退款记录", "菜单", "查询订单退款状态与结果"),
+            perm("audit:view", "查看审计日志", "菜单", "分页与详情查看审计日志，只读"));
 
     private static final List<CategorySeed> CATEGORY_SEEDS = List.of(
             new CategorySeed("日常保洁", 1, List.of(

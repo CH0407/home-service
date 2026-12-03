@@ -5,8 +5,12 @@
 
 | 方法 | 路径 | 公开理由 | 负责人 |
 | --- | --- | --- | --- |
-| POST | `/api/v1/auth/accounts` | 新用户注册必须匿名可访问；只创建 USER 角色，不涉及已有数据 | 项目负责人（待确认） |
-| POST | `/api/v1/auth/tokens` | 用户登录换取 Token 必须匿名可访问；失败统一提示，避免账号枚举 | 项目负责人（待确认） |
+| POST | `/api/auth/register` | 新用户注册必须匿名可访问；只创建 USER 角色，不涉及已有数据 | 项目负责人（待确认） |
+| POST | `/api/auth/login` | 用户登录换取 Token 必须匿名可访问；失败统一提示，避免账号枚举 | 项目负责人（待确认） |
+| POST | `/api/v1/auth/register` | 与 `/api/auth/register` 等价，沿用 RULES 的统一前缀 | 项目负责人（待确认） |
+| POST | `/api/v1/auth/login` | 与 `/api/auth/login` 等价，沿用 RULES 的统一前缀 | 项目负责人（待确认） |
+| POST | `/api/v1/auth/accounts` | 兼容旧路径，等价于注册 | 项目负责人（待确认） |
+| POST | `/api/v1/auth/tokens` | 兼容旧路径，等价于登录 | 项目负责人（待确认） |
 
 说明：
 

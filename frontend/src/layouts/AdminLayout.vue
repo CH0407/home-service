@@ -8,17 +8,26 @@ const router = useRouter()
 const auth = useAuthStore()
 const collapsed = ref(localStorage.getItem('hs.admin.nav.collapsed') === '1')
 
-const menus = [
-  { path: '/admin', label: '后台首页', exact: true },
-  { path: '/admin/statistics', label: '数据统计' },
-  { path: '/admin/items', label: '服务项目' },
-  { path: '/admin/staffs', label: '服务人员' },
-  { path: '/admin/applications', label: '全部申请', query: {} },
-  { path: '/admin/applications', label: '待审核申请', query: { status: 'PENDING' } },
-  { path: '/admin/applications', label: '已通过申请', query: { status: 'APPROVED' } },
-  { path: '/admin/applications', label: '已驳回申请', query: { status: 'REJECTED' } },
-  { path: '/admin/logs', label: '审核操作日志' },
-]
+/** 菜单按角色显示：管理员可见订单审核/用户管理，超级管理员额外可见权限配置 */
+const menus = computed(() => {
+  const items = [
+    { path: '/admin', label: '后台首页', exact: true },
+    { path: '/admin/orders', label: '订单审核' },
+    { path: '/admin/users', label: '用户管理' },
+    { path: '/admin/statistics', label: '数据统计' },
+    { path: '/admin/items', label: '服务项目' },
+    { path: '/admin/staffs', label: '服务人员' },
+    { path: '/admin/applications', label: '全部申请', query: {} },
+    { path: '/admin/applications', label: '待审核申请', query: { status: 'PENDING' } },
+    { path: '/admin/applications', label: '已通过申请', query: { status: 'APPROVED' } },
+    { path: '/admin/applications', label: '已驳回申请', query: { status: 'REJECTED' } },
+    { path: '/admin/logs', label: '审核操作日志' },
+  ]
+  if (auth.role === 'SUPER_ADMIN') {
+    items.push({ path: '/admin/permissions', label: '权限配置' })
+  }
+  return items
+})
 
 const currentPath = computed(() => router.currentRoute.value.fullPath)
 

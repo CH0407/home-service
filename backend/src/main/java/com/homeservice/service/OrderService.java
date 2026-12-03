@@ -61,7 +61,11 @@ public class OrderService {
     private final NotificationService notificationService;
 
     @Transactional
-    public OrderResponse create(Long userId, OrderCreateRequest request) {
+    public OrderResponse create(AuthUser operator, OrderCreateRequest request) {
+        if (isAdmin(operator)) {
+            throw new BizException(1003, "管理员与超级管理员不参与交易", HttpStatus.FORBIDDEN);
+        }
+        Long userId = operator.id();
         ServiceItem item = itemRepository.findById(request.itemId())
                 .orElseThrow(() -> new BizException(60003, "服务项目不存在", HttpStatus.NOT_FOUND));
         if (item.getStatus() != ServiceItemStatus.ON_SALE) {
@@ -112,9 +116,7 @@ public class OrderService {
 
     public OrderResponse getMine(Long userId, Long id) {
         ServiceOrder order = findOrder(id);
-        if (!order.getUserId().equals(userId)) {
-            throw new BizException(80005, "无权访问该订单", HttpStatus.FORBIDDEN);
-        }
+        requireOwner(order, userId);
         return OrderResponse.from(order, staffName(order.getStaffId()));
     }
 
@@ -219,9 +221,7 @@ public class OrderService {
     @Transactional
     public OrderResponse reschedule(AuthUser operator, Long id, LocalDateTime newStart) {
         ServiceOrder order = findOrder(id);
-        if (!order.getUserId().equals(operator.id())) {
-            throw new BizException(80005, "无权访问该订单", HttpStatus.FORBIDDEN);
-        }
+        requireOwner(order, operator.id());
         if (order.getStatus() != OrderStatus.PENDING_CONFIRM && order.getStatus() != OrderStatus.CONFIRMED) {
             throw statusError();
         }
@@ -322,6 +322,16 @@ public class OrderService {
         }
     }
 
+    /**
+     * 数据权限：订单归属校验以数据库字段为准，不信任前端传入的 ID。
+     * 修改订单前必须确认订单属于当前用户（对应 item.getSellerId() 的归属判断）。
+     */
+    private void requireOwner(ServiceOrder order, Long currentUserId) {
+        if (!order.getUserId().equals(currentUserId)) {
+            throw new BizException(1003, "无权限操作该订单", HttpStatus.FORBIDDEN);
+        }
+    }
+
     private void requireAccess(AuthUser operator, ServiceOrder order) {
         if (isAdmin(operator) || order.getUserId().equals(operator.id())) {
             return;
@@ -332,7 +342,7 @@ public class OrderService {
                 return;
             }
         }
-        throw new BizException(80005, "无权访问该订单", HttpStatus.FORBIDDEN);
+        throw new BizException(1003, "无权限操作该订单", HttpStatus.FORBIDDEN);
     }
 
     private boolean isAdmin(AuthUser operator) {

@@ -3,13 +3,17 @@ package com.homeservice.config;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
+import com.homeservice.entity.SysUserPermission;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.SysPermissionRepository;
+import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,6 +46,8 @@ class DataSeederTest {
     private final Map<String, ServiceCategory> categories = new LinkedHashMap<>();
     private final Map<String, ServiceItem> items = new LinkedHashMap<>();
     private final Map<String, ServiceOrder> orders = new LinkedHashMap<>();
+    private final Map<String, SysPermission> permissions = new LinkedHashMap<>();
+    private final Map<String, SysUserPermission> grants = new LinkedHashMap<>();
     private final AtomicLong sequence = new AtomicLong();
 
     private DataSeeder seeder;
@@ -52,8 +58,12 @@ class DataSeederTest {
         categories.clear();
         items.clear();
         orders.clear();
+        permissions.clear();
+        grants.clear();
 
         SysUserRepository userRepository = mock(SysUserRepository.class);
+        SysPermissionRepository permissionRepository = mock(SysPermissionRepository.class);
+        SysUserPermissionRepository userPermissionRepository = mock(SysUserPermissionRepository.class);
         ServiceCategoryRepository categoryRepository = mock(ServiceCategoryRepository.class);
         ServiceItemRepository itemRepository = mock(ServiceItemRepository.class);
         ServiceOrderRepository orderRepository = mock(ServiceOrderRepository.class);
@@ -69,6 +79,25 @@ class DataSeederTest {
             }
             users.put(user.getUsername(), user);
             return user;
+        });
+
+        when(permissionRepository.findByCode(anyString()))
+                .thenAnswer(invocation -> Optional.ofNullable(permissions.get(invocation.getArgument(0))));
+        when(permissionRepository.save(any(SysPermission.class))).thenAnswer(invocation -> {
+            SysPermission permission = invocation.getArgument(0);
+            if (permission.getId() == null) {
+                permission.setId(sequence.incrementAndGet());
+            }
+            permissions.put(permission.getCode(), permission);
+            return permission;
+        });
+        when(userPermissionRepository.existsByIdUserIdAndIdPermissionId(anyLong(), anyLong()))
+                .thenAnswer(invocation -> grants.containsKey(
+                        invocation.getArgument(0) + "#" + invocation.getArgument(1)));
+        when(userPermissionRepository.save(any(SysUserPermission.class))).thenAnswer(invocation -> {
+            SysUserPermission grant = invocation.getArgument(0);
+            grants.put(grant.getId().getUserId() + "#" + grant.getId().getPermissionId(), grant);
+            return grant;
         });
 
         when(categoryRepository.findByName(anyString()))
@@ -106,8 +135,28 @@ class DataSeederTest {
         });
 
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
-        seeder = new DataSeeder(userRepository, categoryRepository, itemRepository,
-                orderRepository, passwordEncoder);
+        seeder = new DataSeeder(userRepository, permissionRepository, userPermissionRepository,
+                categoryRepository, itemRepository, orderRepository, passwordEncoder);
+    }
+
+    @Test
+    @DisplayName("权限点 36 个，admin01 授权 14 项且不含交易类权限")
+    void seed_permissionsShouldMatchDocs() {
+        seeder.run();
+
+        assertThat(permissions).hasSize(36)
+                .containsKeys("item:update", "refund:create", "audit:view", "staff_application:review");
+        assertThat(grants).hasSize(14);
+
+        java.util.Set<String> grantedCodes = grants.values().stream()
+                .map(grant -> permissions.values().stream()
+                        .filter(permission -> permission.getId().equals(grant.getId().getPermissionId()))
+                        .findFirst().orElseThrow().getCode())
+                .collect(java.util.stream.Collectors.toSet());
+        assertThat(grantedCodes)
+                .contains("staff_application:review", "item:update", "order:view_all", "refund:create")
+                .doesNotContain("order:create", "order:view_own", "order:cancel_own",
+                        "order:reschedule", "payment:create", "payment:view_own");
     }
 
     @Test

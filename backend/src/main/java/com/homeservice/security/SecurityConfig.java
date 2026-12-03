@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -22,25 +23,30 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
     private final JwtService jwtService;
     private final TokenBlacklist tokenBlacklist;
+    private final PermissionAuthorityResolver permissionAuthorityResolver;
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         JwtAuthenticationFilter jwtAuthenticationFilter =
-                new JwtAuthenticationFilter(jwtService, tokenBlacklist);
+                new JwtAuthenticationFilter(jwtService, tokenBlacklist, permissionAuthorityResolver);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         // 健康检查与认证入口
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/accounts", "/api/v1/auth/tokens").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/register", "/api/auth/login",
+                                "/api/v1/auth/register", "/api/v1/auth/login",
+                                "/api/v1/auth/accounts", "/api/v1/auth/tokens").permitAll()
                         // 公开浏览：分类、上架项目、已公开人员
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/service-categories",
@@ -48,8 +54,10 @@ public class SecurityConfig {
                                 "/api/v1/service-items/**",
                                 "/api/v1/staff",
                                 "/api/v1/staff/**").permitAll()
-                        // 审计日志仅超级管理员（docs/04 · 2.5）
+                        // 审计日志与账号授权仅超级管理员（docs/04 · 2.5）
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/audit-logs/**").hasRole("SUPER_ADMIN")
+                        .requestMatchers("/api/v1/admin/accounts/**", "/api/v1/admin/permissions")
+                        .hasRole("SUPER_ADMIN")
                         // 其余管理端接口
                         .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         // 经营统计仅管理员；工作台登录用户均可访问（前端用户工作台依赖）

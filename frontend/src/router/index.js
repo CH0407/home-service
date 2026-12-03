@@ -141,6 +141,24 @@ const routes = [
         meta: { title: '后台首页' },
       },
       {
+        path: 'orders',
+        name: 'admin-orders',
+        component: () => import('@/views/admin/AdminOrdersView.vue'),
+        meta: { title: '订单审核', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: () => import('@/views/admin/AdminUsersView.vue'),
+        meta: { title: '用户管理', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
+        path: 'permissions',
+        name: 'admin-permissions',
+        component: () => import('@/views/admin/AdminPermissionsView.vue'),
+        meta: { title: '权限配置', roles: ['SUPER_ADMIN'] },
+      },
+      {
         path: 'applications',
         name: 'admin-applications',
         component: () => import('@/views/admin/AdminApplicationsView.vue'),

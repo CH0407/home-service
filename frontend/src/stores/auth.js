@@ -29,6 +29,7 @@ export const useAuthStore = defineStore('auth', () => {
             username: data.username,
             nickname: data.nickname,
             role: data.role,
+            permissions: data.permissions || [],
         }
         persist()
         return data

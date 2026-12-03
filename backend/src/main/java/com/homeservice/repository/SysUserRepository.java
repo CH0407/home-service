@@ -1,7 +1,12 @@
 package com.homeservice.repository;
 
 import com.homeservice.entity.SysUser;
+import com.homeservice.entity.enums.UserRole;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
@@ -17,4 +22,15 @@ public interface SysUserRepository extends JpaRepository<SysUser, Long> {
     boolean existsByUsername(String username);
 
     boolean existsByPhone(String phone);
+
+    /** 按角色分页检索，keyword 匹配用户名/昵称/手机号。 */
+    @Query("""
+            select u from SysUser u
+            where u.role = :role and (:keyword is null
+                or lower(u.username) like lower(concat('%', :keyword, '%'))
+                or lower(u.nickname) like lower(concat('%', :keyword, '%'))
+                or u.phone like concat('%', :keyword, '%'))
+            """)
+    Page<SysUser> searchByRole(@Param("role") UserRole role, @Param("keyword") String keyword,
+                               Pageable pageable);
 }

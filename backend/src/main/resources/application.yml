@@ -27,4 +27,5 @@ app:
   jwt:
     # 仅占位，实际值从环境变量注入，禁止提交真实密钥
     secret: ${JWT_SECRET:dev-only-change-me}
-    expiration-minutes: 120
+    # Token 有效期（分钟），从环境变量读取，默认 2 小时
+    expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}

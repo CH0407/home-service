@@ -11,12 +11,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 已登录但权限不足时返回 403 JSON。
+ * 已登录但权限不足时返回 HTTP 403 + code 1003。
  */
 @Component
 public class RestAccessDeniedHandler implements AccessDeniedHandler {
 
-    private static final String BODY = "{\"code\":40300,\"message\":\"没有访问权限\",\"data\":null}";
+    private static final String BODY = "{\"code\":1003,\"message\":\"没有访问权限\",\"data\":null}";
 
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,

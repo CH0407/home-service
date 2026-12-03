@@ -4,14 +4,13 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
-/** 注册页：对应旧版 auth/register.html（注册成功后自动登录，跳工作台） */
+/** 注册页：手机号（学号）作为登录凭证，注册成功后自动登录并跳工作台 */
 const router = useRouter()
 const auth = useAuthStore()
 
 const formRef = ref()
 const loading = ref(false)
 const form = reactive({
-  username: '',
   nickname: '',
   phone: '',
   password: '',
@@ -19,18 +18,17 @@ const form = reactive({
 })
 
 const rules = {
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '用户名长度 3-20 个字符', trigger: 'blur' },
+  nickname: [
+    { required: true, message: '请输入昵称', trigger: 'blur' },
+    { min: 2, max: 20, message: '昵称长度 2-20 个字符', trigger: 'blur' },
   ],
-  nickname: [{ max: 50, message: '昵称不超过 50 个字符', trigger: 'blur' }],
   phone: [
     { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' },
+    { pattern: /^1\d{10}$/, message: '手机号需为 11 位数字', trigger: 'blur' },
   ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, max: 64, message: '密码长度 6-64 个字符', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).{8,64}$/, message: '密码至少 8 位且需包含字母和数字', trigger: 'blur' },
   ],
   confirmPassword: [
     { required: true, message: '请再次输入密码', trigger: 'blur' },
@@ -51,13 +49,12 @@ async function submit() {
   loading.value = true
   try {
     await auth.register({
-      username: form.username.trim(),
-      nickname: form.nickname.trim() || form.username.trim(),
+      nickname: form.nickname.trim(),
       phone: form.phone.trim(),
       password: form.password,
     })
-    // 旧版注册即登录：这里用刚注册的账号换取 Token
-    await auth.login({ account: form.username.trim(), password: form.password })
+    // 注册后使用手机号换取 Token
+    await auth.login({ account: form.phone.trim(), password: form.password })
     ElMessage.success('注册成功，已为你登录')
     router.replace('/dashboard')
   } catch {
@@ -75,17 +72,14 @@ async function submit() {
       <p class="auth__sub">注册后即可预约上门服务</p>
 
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="3-20 个字符" />
-        </el-form-item>
         <el-form-item label="昵称" prop="nickname">
-          <el-input v-model="form.nickname" placeholder="选填，默认使用用户名" />
+          <el-input v-model="form.nickname" maxlength="20" placeholder="2-20 个字符" />
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
-          <el-input v-model="form.phone" maxlength="11" placeholder="用于登录与联系" />
+          <el-input v-model="form.phone" maxlength="11" placeholder="11 位数字，用于登录与联系" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
-          <el-input v-model="form.password" type="password" show-password placeholder="6-64 个字符" />
+          <el-input v-model="form.password" type="password" show-password placeholder="至少 8 位，含字母和数字" />
         </el-form-item>
         <el-form-item label="确认密码" prop="confirmPassword">
           <el-input v-model="form.confirmPassword" type="password" show-password placeholder="再次输入密码" />

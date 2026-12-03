@@ -10,6 +10,7 @@ import com.homeservice.service.CatalogService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -31,6 +32,7 @@ public class AdminServiceItemController {
     private final CatalogService catalogService;
 
     @GetMapping("/service-items")
+    @PreAuthorize("hasAnyAuthority('item:create','item:update','item:status','item:delete')")
     public ApiResponse<PageResult<ItemResponse>> list(
             @RequestParam(required = false) ServiceItemStatus status,
             @RequestParam(required = false) String category,
@@ -42,28 +44,33 @@ public class AdminServiceItemController {
     }
 
     @GetMapping("/service-items/{id}")
+    @PreAuthorize("hasAnyAuthority('item:create','item:update','item:status','item:delete')")
     public ApiResponse<ItemResponse> detail(@PathVariable Long id) {
         return ApiResponse.ok(catalogService.getAdminItem(id));
     }
 
     @PostMapping("/service-items")
+    @PreAuthorize("hasAuthority('item:create')")
     public ApiResponse<ItemResponse> create(@Valid @RequestBody ServiceItemRequest request) {
         return ApiResponse.ok(catalogService.createItem(request));
     }
 
     @PutMapping("/service-items/{id}")
+    @PreAuthorize("hasAuthority('item:update')")
     public ApiResponse<ItemResponse> update(@PathVariable Long id,
                                             @Valid @RequestBody ServiceItemRequest request) {
         return ApiResponse.ok(catalogService.updateItem(id, request));
     }
 
     @PatchMapping("/service-items/{id}/status")
+    @PreAuthorize("hasAuthority('item:status')")
     public ApiResponse<ItemResponse> updateStatus(@PathVariable Long id,
                                                   @Valid @RequestBody ItemStatusRequest request) {
         return ApiResponse.ok(catalogService.updateStatus(id, request.status()));
     }
 
     @DeleteMapping("/service-items/{id}")
+    @PreAuthorize("hasAuthority('item:delete')")
     public ApiResponse<Void> delete(@PathVariable Long id) {
         catalogService.deleteItem(id);
         return ApiResponse.ok();

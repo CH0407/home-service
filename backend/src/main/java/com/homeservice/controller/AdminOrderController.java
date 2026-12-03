@@ -13,6 +13,7 @@ import com.homeservice.service.RefundService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,6 +38,7 @@ public class AdminOrderController {
     private final RefundService refundService;
 
     @GetMapping("/orders")
+    @PreAuthorize("hasAuthority('order:view_all')")
     public ApiResponse<PageResult<OrderResponse>> list(
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(required = false) String keyword,
@@ -46,11 +48,13 @@ public class AdminOrderController {
     }
 
     @GetMapping("/orders/{id}")
+    @PreAuthorize("hasAuthority('order:view_all')")
     public ApiResponse<OrderResponse> detail(@PathVariable Long id) {
         return ApiResponse.ok(orderService.getAdmin(id));
     }
 
     @PatchMapping("/orders/{id}/assignee")
+    @PreAuthorize("hasAuthority('order:assign')")
     public ApiResponse<OrderResponse> reassign(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                                @Valid @RequestBody AssignStaffRequest request) {
         return ApiResponse.ok(orderService.reassign(user, id, request.staffId()));
@@ -63,11 +67,13 @@ public class AdminOrderController {
     }
 
     @GetMapping("/orders/{id}/refunds")
+    @PreAuthorize("hasAuthority('refund:view')")
     public ApiResponse<List<RefundResponse>> listRefunds(@PathVariable Long id) {
         return ApiResponse.ok(refundService.list(id));
     }
 
     @PostMapping("/orders/{id}/refunds")
+    @PreAuthorize("hasAuthority('refund:create')")
     public ApiResponse<RefundResponse> createRefund(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                                     @Valid @RequestBody RefundCreateRequest request) {
         return ApiResponse.ok(refundService.create(user, id, request));

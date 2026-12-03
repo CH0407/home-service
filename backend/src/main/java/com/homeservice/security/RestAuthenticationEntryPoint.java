@@ -11,12 +11,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 未认证访问受保护接口时返回 401 JSON。
+ * 未认证访问受保护接口时返回 HTTP 401 + code 1002。
  */
 @Component
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
-    private static final String BODY = "{\"code\":40100,\"message\":\"未登录或登录已失效\",\"data\":null}";
+    private static final String BODY = "{\"code\":1002,\"message\":\"未登录或登录已失效\",\"data\":null}";
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,

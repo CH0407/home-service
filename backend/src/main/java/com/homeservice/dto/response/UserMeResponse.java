@@ -4,7 +4,9 @@ import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.entity.enums.UserStatus;
 
-/** 当前用户信息，不含密码。 */
+import java.util.List;
+
+/** 当前用户信息，不含密码哈希。 */
 public record UserMeResponse(
         Long id,
         String username,
@@ -12,11 +14,12 @@ public record UserMeResponse(
         String phone,
         UserRole role,
         String avatarUrl,
-        UserStatus status
+        UserStatus status,
+        List<String> permissions
 ) {
 
-    public static UserMeResponse from(SysUser user) {
+    public static UserMeResponse from(SysUser user, List<String> permissions) {
         return new UserMeResponse(user.getId(), user.getUsername(), user.getNickname(), user.getPhone(),
-                user.getRole(), user.getAvatarUrl(), user.getStatus());
+                user.getRole(), user.getAvatarUrl(), user.getStatus(), permissions);
     }
 }

@@ -12,6 +12,7 @@ import com.homeservice.service.StaffApplicationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -31,6 +32,7 @@ public class AdminStaffApplicationController {
     private final StaffApplicationService applicationService;
 
     @GetMapping("/staff-applications")
+    @PreAuthorize("hasAuthority('staff_application:view')")
     public ApiResponse<PageResult<StaffApplicationResponse>> list(
             @RequestParam(required = false) ApplicationStatus status,
             @RequestParam(required = false) String serviceType,
@@ -41,11 +43,13 @@ public class AdminStaffApplicationController {
     }
 
     @GetMapping("/staff-applications/{id}")
+    @PreAuthorize("hasAuthority('staff_application:view')")
     public ApiResponse<StaffApplicationResponse> detail(@PathVariable Long id) {
         return ApiResponse.ok(applicationService.detail(id));
     }
 
     @PostMapping("/staff-applications/{id}/approval")
+    @PreAuthorize("hasAuthority('staff_application:review')")
     public ApiResponse<StaffApplicationResponse> approve(@AuthenticationPrincipal AuthUser user,
                                                          @PathVariable Long id,
                                                          @Valid @RequestBody(required = false) ReviewRequest request) {
@@ -53,6 +57,7 @@ public class AdminStaffApplicationController {
     }
 
     @PostMapping("/staff-applications/{id}/rejection")
+    @PreAuthorize("hasAuthority('staff_application:review')")
     public ApiResponse<StaffApplicationResponse> reject(@AuthenticationPrincipal AuthUser user,
                                                         @PathVariable Long id,
                                                         @Valid @RequestBody(required = false) ReviewRequest request) {
@@ -60,12 +65,14 @@ public class AdminStaffApplicationController {
     }
 
     @PostMapping("/staff-applications/batch-approval")
+    @PreAuthorize("hasAuthority('staff_application:review')")
     public ApiResponse<BatchResultResponse> batchApprove(@AuthenticationPrincipal AuthUser user,
                                                          @Valid @RequestBody BatchReviewRequest request) {
         return ApiResponse.ok(applicationService.batchApprove(user, request.ids(), request.note()));
     }
 
     @PostMapping("/staff-applications/batch-rejection")
+    @PreAuthorize("hasAuthority('staff_application:review')")
     public ApiResponse<BatchResultResponse> batchReject(@AuthenticationPrincipal AuthUser user,
                                                         @Valid @RequestBody BatchReviewRequest request) {
         return ApiResponse.ok(applicationService.batchReject(user, request.ids(), request.note()));

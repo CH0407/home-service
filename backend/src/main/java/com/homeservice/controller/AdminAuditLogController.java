@@ -6,6 +6,7 @@ import com.homeservice.dto.response.AuditLogResponse;
 import com.homeservice.service.AuditLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,6 +23,7 @@ public class AdminAuditLogController {
     private final AuditLogService auditLogService;
 
     @GetMapping("/audit-logs")
+    @PreAuthorize("hasAuthority('audit:view')")
     public ApiResponse<PageResult<AuditLogResponse>> list(
             @RequestParam(required = false) String module,
             @RequestParam(required = false) String targetType,
@@ -33,6 +35,7 @@ public class AdminAuditLogController {
     }
 
     @GetMapping("/audit-logs/{id}")
+    @PreAuthorize("hasAuthority('audit:view')")
     public ApiResponse<AuditLogResponse> detail(@PathVariable Long id) {
         return ApiResponse.ok(auditLogService.detail(id));
     }
