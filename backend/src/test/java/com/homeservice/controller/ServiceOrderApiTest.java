@@ -1,0 +1,441 @@
+package com.homeservice.controller;
+
+import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.StaffStatus;
+import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.StaffRepository;
+import com.homeservice.service.ServiceOrderService;
+import com.homeservice.support.ServiceOrderMockDataInitializer;
+import com.homeservice.support.ServiceOrderMockDataInitializer.Fixtures;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** 订单接口：创建、接单、拒绝、完成、取消、我的订单、详情与超时。 */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Transactional
+class ServiceOrderApiTest {
+
+    private static final String AUTH = "Authorization";
+    private static final DateTimeFormatter ISO = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ServiceOrderMockDataInitializer mockDataInitializer;
+
+    @Autowired
+    private ServiceOrderRepository orderRepository;
+
+    @Autowired
+    private StaffRepository staffRepository;
+
+    @Autowired
+    private ServiceOrderService orderService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    private Fixtures data;
+
+    @BeforeEach
+    void setUp() {
+        data = mockDataInitializer.initialize();
+    }
+
+    // ------------------------------------------------------------------
+    // 创建订单
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("创建订单：客户下单进入待确认")
+    void create_valid_shouldBePendingConfirm() throws Exception {
+        mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.onSale().getId(), data.staff1().getId(), futureSlot())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value("PENDING_CONFIRM"))
+                .andExpect(jsonPath("$.data.userId").value(data.customer1().getId()))
+                .andExpect(jsonPath("$.data.staffId").value(data.staff1().getId()));
+    }
+
+    @Test
+    @DisplayName("创建订单：下架项目不能下单，返回 80004")
+    void create_offShelfItem_shouldReturn80004() throws Exception {
+        mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.offShelf().getId(), null, futureSlot())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80004));
+    }
+
+    @Test
+    @DisplayName("创建订单：同一客户对同一项目重复下单返回 80002")
+    void create_duplicateActiveOrder_shouldReturn80002() throws Exception {
+        createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.onSale().getId(), data.staff1().getId(),
+                                futureSlot().plusHours(1))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
+    }
+
+    @Test
+    @DisplayName("创建订单：服务人员给自己的订单接单（自买自接）返回 403")
+    void create_selfPurchase_shouldReturn403() throws Exception {
+        mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.onSale().getId(), data.staff1().getId(), futureSlot())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1003));
+    }
+
+    @Test
+    @DisplayName("创建订单：未登录返回 401")
+    void create_anonymous_shouldReturn401() throws Exception {
+        mockMvc.perform(post("/api/v1/orders")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.onSale().getId(), null, futureSlot())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1002));
+    }
+
+    // ------------------------------------------------------------------
+    // 接单 / 拒绝
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("确认接单：被指派服务人员接单后订单已确认、人员已预订")
+    void confirm_assignedStaff_shouldConfirmAndBookStaff() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.CONFIRMED);
+        assertThat(staffRepository.findById(data.staff1().getId()).orElseThrow().getStatus())
+                .isEqualTo(StaffStatus.BOOKED);
+    }
+
+    @Test
+    @DisplayName("确认接单：非被指派服务人员返回 403")
+    void confirm_otherStaff_shouldReturn403() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff2())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1003));
+    }
+
+    @Test
+    @DisplayName("拒绝订单：理由为空返回参数错误 10001")
+    void reject_blankReason_shouldReturn10001() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/rejection", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"  \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(10001));
+    }
+
+    @Test
+    @DisplayName("拒绝订单：被指派服务人员拒绝后进入已拒绝")
+    void reject_assignedStaff_shouldReject() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/rejection", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"时间冲突\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value("REJECTED"))
+                .andExpect(jsonPath("$.data.cancelReason").value("时间冲突"));
+    }
+
+    // ------------------------------------------------------------------
+    // 完成 / 取消
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("确认完成：客户确认后订单已完成、人员已成交")
+    void complete_customer_shouldComplete() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+
+        assertThat(staffRepository.findById(data.staff1().getId()).orElseThrow().getStatus())
+                .isEqualTo(StaffStatus.SERVED);
+    }
+
+    @Test
+    @DisplayName("取消订单：客户取消待确认订单成功")
+    void cancel_customer_shouldCancel() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancellations", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"临时有事\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+    }
+
+    @Test
+    @DisplayName("取消订单：其他客户取消返回 403")
+    void cancel_otherCustomer_shouldReturn403() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancellations", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer2()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"越权\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1003));
+    }
+
+    @Test
+    @DisplayName("终态保护：已取消订单不能再次确认，返回 80002")
+    void confirm_cancelledOrder_shouldReturn80002() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/cancellations", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"先取消\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
+    }
+
+    // ------------------------------------------------------------------
+    // 我的订单 / 详情
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("我的订单：客户视角仅返回本人订单")
+    void listMine_customerSide_shouldOnlyReturnOwn() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .param("side", "customer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].id").value(orderId));
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer2()))
+                        .param("side", "customer"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    @DisplayName("我的订单：服务人员视角仅返回指派给本人的订单")
+    void listMine_staffSide_shouldOnlyReturnAssigned() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .param("side", "staff"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].id").value(orderId));
+
+        mockMvc.perform(get("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenStaff2()))
+                        .param("side", "staff"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    @DisplayName("我的订单：普通用户使用服务人员视角返回 403")
+    void listMine_userAsStaff_shouldReturn403() throws Exception {
+        mockMvc.perform(get("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .param("side", "staff"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1003));
+    }
+
+    @Test
+    @DisplayName("我的订单：非法视角参数返回参数错误 10001")
+    void listMine_invalidSide_shouldReturn10001() throws Exception {
+        mockMvc.perform(get("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .param("side", "admin"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(10001));
+    }
+
+    @Test
+    @DisplayName("订单详情：买卖双方与管理员可看")
+    void detail_partiesAndAdmin_shouldAllow() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(orderId));
+
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenAdmin())))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("订单详情：非买卖双方返回 80005")
+    void detail_otherCustomer_shouldReturn80005() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer2())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(80005));
+    }
+
+    // ------------------------------------------------------------------
+    // EX-02：同时段订单自动取消
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("EX-02：两个客户同时下单，服务人员确认其一后另一个自动取消")
+    void confirm_oneOfTwoCompetingOrders_shouldAutoCancelOther() throws Exception {
+        LocalDateTime slot = futureSlot();
+        Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), slot);
+        Long second = createOrder(data.tokenCustomer2(), data.onSale().getId(), data.staff1().getId(), slot);
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", first)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+
+        ServiceOrder loser = orderRepository.findById(second).orElseThrow();
+        assertThat(loser.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(loser.getCancelReason()).contains("自动取消");
+    }
+
+    // ------------------------------------------------------------------
+    // EX-01：确认超时
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("EX-01：超过 48 小时未确认的订单被定时任务取消")
+    void cancelTimedOutOrders_shouldCancelExpired() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        jdbcTemplate.update("update service_order set created_at = ? where id = ?",
+                LocalDateTime.now().minusHours(49), orderId);
+        entityManager.flush();
+        entityManager.clear();
+
+        int cancelled = orderService.cancelTimedOutOrders();
+
+        assertThat(cancelled).isGreaterThanOrEqualTo(1);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    private LocalDateTime futureSlot() {
+        return mockDataInitializer.futureSlot();
+    }
+
+    private Long createOrder(String token, Long itemId, Long staffId, LocalDateTime startAt) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(itemId, staffId, startAt)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn();
+        Number id = com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.data.id");
+        return id.longValue();
+    }
+
+    private String orderBody(Long itemId, Long staffId, LocalDateTime startAt) {
+        return """
+                {
+                  "itemId": %d,
+                  "quantity": 1,
+                  "staffId": %s,
+                  "contactName": "测试客户",
+                  "contactPhone": "13800000000",
+                  "addressText": "上海市测试路 1 号",
+                  "serviceStartAt": "%s",
+                  "remark": "接口测试"
+                }
+                """.formatted(itemId, staffId == null ? "null" : staffId, startAt.format(ISO));
+    }
+
+    private String bearer(String token) {
+        return "Bearer " + token;
+    }
+}

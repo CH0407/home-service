@@ -47,6 +47,8 @@ public class SecurityConfig {
                                 "/api/auth/register", "/api/auth/login",
                                 "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/accounts", "/api/v1/auth/tokens").permitAll()
+                        // 支付渠道服务端回调：必须验签 + 幂等（EX-04）
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/callback").permitAll()
                         // 公开浏览：分类、上架项目、已公开人员
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/service-categories",
@@ -54,6 +56,8 @@ public class SecurityConfig {
                                 "/api/v1/service-items/**",
                                 "/api/v1/staff",
                                 "/api/v1/staff/**").permitAll()
+                        // 上传后的图片允许匿名访问（浏览器 img 标签无法携带 Token）
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         // 审计日志与账号授权仅超级管理员（docs/04 · 2.5）
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/audit-logs/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/v1/admin/accounts/**", "/api/v1/admin/permissions")

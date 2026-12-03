@@ -326,6 +326,8 @@ mvn test
 | [docs/05-接口清单.md](docs/05-接口清单.md) | `/api/v1` 接口清单 |
 | [docs/06-前端改造方案.md](docs/06-前端改造方案.md) | 前端改造方案 |
 | [docs/07-旧版页面与接口梳理.md](docs/07-旧版页面与接口梳理.md) | 旧单体页面与接口对照 |
+| [docs/08-订单接口文档.md](docs/08-订单接口文档.md) | 订单模块接口契约、状态机与错误码 |
+| [docs/09-订单测试用例清单.md](docs/09-订单测试用例清单.md) | 订单模块测试用例与覆盖状态 |
 | [docs/api-permissions.md](docs/api-permissions.md) | 接口权限登记 |
 | [docs/error-codes.md](docs/error-codes.md) | 错误码登记 |
 | [RULES.md](RULES.md) | 工程规范与安全红线 |

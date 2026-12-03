@@ -11,6 +11,13 @@
 | POST | `/api/v1/auth/login` | 与 `/api/auth/login` 等价，沿用 RULES 的统一前缀 | 项目负责人（待确认） |
 | POST | `/api/v1/auth/accounts` | 兼容旧路径，等价于注册 | 项目负责人（待确认） |
 | POST | `/api/v1/auth/tokens` | 兼容旧路径，等价于登录 | 项目负责人（待确认） |
+| GET | `/api/v1/service-categories` | 游客浏览服务分类，只读启用分类 | 项目负责人（待确认） |
+| GET | `/api/v1/service-items` | 游客浏览上架服务项目，只读且仅返回展示字段 | 项目负责人（待确认） |
+| GET | `/api/v1/service-items/{id}` | 游客查看上架服务项目详情；下架项目返回 404 | 项目负责人（待确认） |
+| GET | `/api/v1/staff` | 游客浏览已审核公开的服务人员 | 项目负责人（待确认） |
+| GET | `/api/v1/staff/{id}` | 游客查看公开服务人员详情 | 项目负责人（待确认） |
+| GET | `/api/v1/staff/{id}/evaluations` | 游客查看公开评价，不含隐私字段 | 项目负责人（待确认） |
+| POST | `/api/v1/payments/callback` | 第三方支付渠道服务端回调，必须验签且幂等（EX-04） | 项目负责人（待确认） |
 
 说明：
 

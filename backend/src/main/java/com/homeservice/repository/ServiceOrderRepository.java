@@ -1,14 +1,19 @@
 package com.homeservice.repository;
 
 import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +25,41 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
     boolean existsByItemId(Long itemId);
 
     boolean existsByStaffId(Long staffId);
+
+    boolean existsByUserIdAndItemIdAndStatusIn(Long userId, Long itemId, Collection<OrderStatus> statuses);
+
+    List<ServiceOrder> findByStatusAndCreatedAtBefore(OrderStatus status, LocalDateTime createdAt, Pageable pageable);
+
+    /** 状态变更前锁定订单行，避免先读后锁导致乐观锁覆盖。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ServiceOrder o where o.id = :id")
+    Optional<ServiceOrder> findByIdForUpdate(@Param("id") Long id);
+
+    List<ServiceOrder> findByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
+
+    long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
+
+    boolean existsByStaffIdAndStatusAndIdNot(Long staffId, OrderStatus status, Long id);
+
+    boolean existsByStaffIdAndStatus(Long staffId, OrderStatus status);
+
+    /** 超时取消：仅当订单仍为待确认时原子更新，保证多实例下只取消一次。 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update ServiceOrder o
+               set o.status = :toStatus,
+                   o.cancelledAt = :now,
+                   o.cancelledBy = :operatorType,
+                   o.cancelReason = :reason
+             where o.id = :id
+               and o.status = :fromStatus
+            """)
+    int cancelIfPending(@Param("id") Long id,
+                        @Param("toStatus") OrderStatus toStatus,
+                        @Param("fromStatus") OrderStatus fromStatus,
+                        @Param("now") LocalDateTime now,
+                        @Param("operatorType") OperatorType operatorType,
+                        @Param("reason") String reason);
 
     Optional<ServiceOrder> findByIdAndUserId(Long id, Long userId);
 
@@ -39,16 +79,57 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
                                     @Param("keyword") String keyword,
                                     Pageable pageable);
 
+    /** 服务人员视角：仅返回指派给本人的订单。 */
+    @Query("""
+            select o from ServiceOrder o
+            where o.staffId = :staffId
+              and (:status is null or o.status = :status)
+              and (:keyword is null
+                   or lower(o.orderNo) like lower(concat('%', :keyword, '%'))
+                   or lower(o.contactName) like lower(concat('%', :keyword, '%')))
+            order by o.createdAt desc
+            """)
+    Page<ServiceOrder> searchByStaff(@Param("staffId") Long staffId,
+                                     @Param("status") OrderStatus status,
+                                     @Param("keyword") String keyword,
+                                     Pageable pageable);
+
+    /** 同一项目、同一时间片内的待确认订单。 */
+    @Query("""
+            select o from ServiceOrder o
+            where o.itemId = :itemId and o.status = :status
+              and o.serviceStartAt >= :start and o.serviceStartAt < :end
+            """)
+    List<ServiceOrder> findCompetingByItem(@Param("itemId") Long itemId,
+                                           @Param("status") OrderStatus status,
+                                           @Param("start") LocalDateTime start,
+                                           @Param("end") LocalDateTime end);
+
+    /** 同一服务人员、同一时间片内的待确认订单。 */
+    @Query("""
+            select o from ServiceOrder o
+            where o.staffId = :staffId and o.status = :status
+              and o.serviceStartAt >= :start and o.serviceStartAt < :end
+            """)
+    List<ServiceOrder> findCompetingByStaff(@Param("staffId") Long staffId,
+                                            @Param("status") OrderStatus status,
+                                            @Param("start") LocalDateTime start,
+                                            @Param("end") LocalDateTime end);
+
     @Query("""
             select o from ServiceOrder o
             where (:status is null or o.status = :status)
               and (:keyword is null
                    or lower(o.orderNo) like lower(concat('%', :keyword, '%'))
                    or lower(o.contactName) like lower(concat('%', :keyword, '%')))
+              and (:start is null or o.createdAt >= :start)
+              and (:end is null or o.createdAt < :end)
             order by o.createdAt desc
             """)
     Page<ServiceOrder> searchAll(@Param("status") OrderStatus status,
                                  @Param("keyword") String keyword,
+                                 @Param("start") LocalDateTime start,
+                                 @Param("end") LocalDateTime end,
                                  Pageable pageable);
 
     @Query("""

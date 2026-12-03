@@ -2,15 +2,19 @@ package com.homeservice.controller;
 
 import com.homeservice.common.ApiResponse;
 import com.homeservice.common.PageResult;
+import com.homeservice.dto.request.ItemRejectRequest;
 import com.homeservice.dto.request.ItemStatusRequest;
 import com.homeservice.dto.request.ServiceItemRequest;
 import com.homeservice.dto.response.ItemResponse;
 import com.homeservice.entity.enums.ServiceItemStatus;
+import com.homeservice.security.AuthUser;
 import com.homeservice.service.CatalogService;
+import com.homeservice.service.ItemWorkflowService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -30,6 +34,35 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminServiceItemController {
 
     private final CatalogService catalogService;
+    private final ItemWorkflowService itemWorkflowService;
+
+    /** 待审核列表：仅待审核状态，按提交时间从早到晚。 */
+    @GetMapping("/service-items/pending")
+    @PreAuthorize("hasAuthority('item:status')")
+    public ApiResponse<PageResult<ItemResponse>> pending(
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer pageSize) {
+        return ApiResponse.ok(itemWorkflowService.listPending(category, categoryId, keyword, page, pageSize));
+    }
+
+    /** 审核通过：待审核 → 上架。 */
+    @PostMapping("/service-items/{id}/approval")
+    @PreAuthorize("hasAuthority('item:status')")
+    public ApiResponse<ItemResponse> approve(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return ApiResponse.ok(itemWorkflowService.approve(user, id));
+    }
+
+    /** 审核驳回：理由必填。 */
+    @PostMapping("/service-items/{id}/rejection")
+    @PreAuthorize("hasAuthority('item:status')")
+    public ApiResponse<ItemResponse> reject(@AuthenticationPrincipal AuthUser user,
+                                            @PathVariable Long id,
+                                            @Valid @RequestBody ItemRejectRequest request) {
+        return ApiResponse.ok(itemWorkflowService.reject(user, id, request.reason()));
+    }
 
     @GetMapping("/service-items")
     @PreAuthorize("hasAnyAuthority('item:create','item:update','item:status','item:delete')")

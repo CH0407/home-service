@@ -12,6 +12,8 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
+
 /** 服务项目（表 service_item）；系统没有「商品」实体，交易对象就是它。 */
 @Getter
 @Setter
@@ -49,7 +51,27 @@ public class ServiceItem extends BaseEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
-    private ServiceItemStatus status = ServiceItemStatus.ON_SALE;
+    private ServiceItemStatus status = ServiceItemStatus.DRAFT;
+
+    /** 创建草稿的服务人员；管理员直接创建的项目可为空。 */
+    @Column(name = "owner_staff_id")
+    private Long ownerStaffId;
+
+    /** 最近一次审核驳回的理由。 */
+    @Column(name = "reject_reason", length = 200)
+    private String rejectReason;
+
+    /** 最近一次提交审核的时间。 */
+    @Column(name = "submitted_at")
+    private LocalDateTime submittedAt;
+
+    /** 最近一次审核时间。 */
+    @Column(name = "reviewed_at")
+    private LocalDateTime reviewedAt;
+
+    /** 最近一次审核人账号 ID。 */
+    @Column(name = "reviewed_by")
+    private Long reviewedBy;
 
     /** 已成交量缓存，用于排序。 */
     @Column(name = "sales_count", nullable = false)

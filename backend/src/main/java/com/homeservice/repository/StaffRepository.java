@@ -5,10 +5,13 @@ import com.homeservice.entity.enums.StaffStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 /** 服务人员仓储。 */
@@ -17,6 +20,13 @@ public interface StaffRepository extends JpaRepository<Staff, Long> {
     Optional<Staff> findByUserId(Long userId);
 
     boolean existsByUserId(Long userId);
+
+    List<Staff> findByStatus(StaffStatus status);
+
+    /** 评价聚合后刷新人员评分缓存。 */
+    @Modifying(flushAutomatically = true)
+    @Query("update Staff s set s.rating = :rating where s.id = :id")
+    int updateRating(@Param("id") Long id, @Param("rating") BigDecimal rating);
 
     @Query("""
             select s from Staff s

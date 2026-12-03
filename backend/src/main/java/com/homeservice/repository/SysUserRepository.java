@@ -2,9 +2,11 @@ package com.homeservice.repository;
 
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.UserRole;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -22,6 +24,11 @@ public interface SysUserRepository extends JpaRepository<SysUser, Long> {
     boolean existsByUsername(String username);
 
     boolean existsByPhone(String phone);
+
+    /** 下单时锁定客户行，串行化同一客户的重复单与时段冲突校验。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from SysUser u where u.id = :id")
+    Optional<SysUser> findByIdForUpdate(@Param("id") Long id);
 
     /** 按角色分页检索，keyword 匹配用户名/昵称/手机号。 */
     @Query("""

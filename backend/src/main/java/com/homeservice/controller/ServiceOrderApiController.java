@@ -6,10 +6,11 @@ import com.homeservice.dto.request.OrderCancelRequest;
 import com.homeservice.dto.request.OrderCreateRequest;
 import com.homeservice.dto.request.OrderRejectRequest;
 import com.homeservice.dto.request.OrderRescheduleRequest;
+import com.homeservice.dto.response.CancelQuoteResponse;
 import com.homeservice.dto.response.OrderResponse;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.security.AuthUser;
-import com.homeservice.service.OrderService;
+import com.homeservice.service.ServiceOrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -28,23 +29,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 @Profile("!standalone")
 @RequiredArgsConstructor
-public class OrderController {
+public class ServiceOrderApiController {
 
-    private final OrderService orderService;
+    private final ServiceOrderService orderService;
 
     @GetMapping("/orders")
     public ApiResponse<PageResult<OrderResponse>> list(
             @AuthenticationPrincipal AuthUser user,
+            @RequestParam(required = false) String side,
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
-        return ApiResponse.ok(orderService.listMine(user.id(), status, keyword, page, pageSize));
+        return ApiResponse.ok(orderService.listMine(user, side, status, keyword, page, pageSize));
     }
 
     @GetMapping("/orders/{id}")
     public ApiResponse<OrderResponse> detail(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
-        return ApiResponse.ok(orderService.getMine(user.id(), id));
+        return ApiResponse.ok(orderService.getMine(user, id));
     }
 
     @PostMapping("/orders")
@@ -62,6 +64,12 @@ public class OrderController {
     public ApiResponse<OrderResponse> reject(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                              @Valid @RequestBody OrderRejectRequest request) {
         return ApiResponse.ok(orderService.reject(user, id, request.reason()));
+    }
+
+    @GetMapping("/orders/{id}/cancellation-quote")
+    public ApiResponse<CancelQuoteResponse> cancelQuote(@AuthenticationPrincipal AuthUser user,
+                                                        @PathVariable Long id) {
+        return ApiResponse.ok(orderService.quoteCancel(user, id));
     }
 
     @PostMapping("/orders/{id}/cancellations")

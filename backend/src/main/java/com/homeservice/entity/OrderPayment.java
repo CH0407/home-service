@@ -51,4 +51,8 @@ public class OrderPayment extends BaseEntity {
 
     @Column(name = "fail_reason", length = 200)
     private String failReason;
+
+    /** 数据库生成列：status='SUCCESS' 时为 order_id，用于同一订单最多一笔成功支付。 */
+    @Column(name = "success_order_key", insertable = false, updatable = false)
+    private Long successOrderKey;
 }

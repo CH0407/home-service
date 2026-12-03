@@ -8,6 +8,12 @@ spring:
     # 默认使用 standalone：不连接数据库，保证 /api/health 可直接启动
     default: standalone
 
+  servlet:
+    multipart:
+      # 与业务校验保持一致：单张图片不超过 2MB
+      max-file-size: 2MB
+      max-request-size: 2MB
+
   # 表结构完全由 Flyway 管理：JPA 只做校验，不做任何 DDL
   jpa:
     hibernate:
@@ -29,3 +35,10 @@ app:
     secret: ${JWT_SECRET:dev-only-change-me}
     # Token 有效期（分钟），从环境变量读取，默认 2 小时
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+  upload:
+    # 图片保存目录与对外访问前缀
+    dir: ${UPLOAD_DIR:uploads}
+    url-prefix: /uploads
+  payment:
+    # 支付渠道回调验签密钥，仅从环境变量读取真实值
+    callback-secret: ${PAYMENT_CALLBACK_SECRET:dev-only-change-me}

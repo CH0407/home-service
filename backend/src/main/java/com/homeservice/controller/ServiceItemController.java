@@ -2,7 +2,7 @@ package com.homeservice.controller;
 
 import com.homeservice.common.ApiResponse;
 import com.homeservice.common.PageResult;
-import com.homeservice.dto.response.ItemResponse;
+import com.homeservice.dto.response.ItemPublicResponse;
 import com.homeservice.service.CatalogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -22,7 +22,7 @@ public class ServiceItemController {
     private final CatalogService catalogService;
 
     @GetMapping("/service-items")
-    public ApiResponse<PageResult<ItemResponse>> list(
+    public ApiResponse<PageResult<ItemPublicResponse>> list(
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) String keyword,
@@ -32,7 +32,7 @@ public class ServiceItemController {
     }
 
     @GetMapping("/service-items/{id}")
-    public ApiResponse<ItemResponse> detail(@PathVariable Long id) {
+    public ApiResponse<ItemPublicResponse> detail(@PathVariable Long id) {
         return ApiResponse.ok(catalogService.getPublicItem(id));
     }
 }

@@ -6,10 +6,12 @@ import com.homeservice.common.PageSupport;
 import com.homeservice.dto.request.StaffRequest;
 import com.homeservice.dto.response.StaffResponse;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.StaffStatus;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffRepository;
 import com.homeservice.repository.SysUserRepository;
+import com.homeservice.service.ItemStatusMachine.StaffAction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -36,6 +38,7 @@ public class StaffService {
     private final StaffRepository staffRepository;
     private final SysUserRepository userRepository;
     private final ServiceOrderRepository orderRepository;
+    private final ItemStatusMachine statusMachine;
 
     public PageResult<StaffResponse> listPublic(StaffStatus status, String serviceType, String keyword,
                                                 Integer page, Integer pageSize) {
@@ -117,6 +120,22 @@ public class StaffService {
             throw new BizException(70004, "人员存在关联订单，不可删除", HttpStatus.CONFLICT);
         }
         staffRepository.delete(staff);
+    }
+
+    /** 结算回流：已成交且无在途订单的人员自动回到空闲（docs/03 §5.1）。 */
+    @Transactional
+    public int recycleServedStaff() {
+        List<Staff> served = staffRepository.findByStatus(StaffStatus.SERVED);
+        int recycled = 0;
+        for (Staff staff : served) {
+            if (orderRepository.existsByStaffIdAndStatus(staff.getId(), OrderStatus.CONFIRMED)) {
+                continue;
+            }
+            staff.setStatus(statusMachine.link(staff.getStatus(), StaffAction.RECYCLE));
+            staffRepository.save(staff);
+            recycled++;
+        }
+        return recycled;
     }
 
     private void applyRequest(Staff staff, StaffRequest request) {

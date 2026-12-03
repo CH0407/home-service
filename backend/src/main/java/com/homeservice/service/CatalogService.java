@@ -5,6 +5,7 @@ import com.homeservice.common.PageResult;
 import com.homeservice.common.PageSupport;
 import com.homeservice.dto.request.ServiceItemRequest;
 import com.homeservice.dto.response.CategoryResponse;
+import com.homeservice.dto.response.ItemPublicResponse;
 import com.homeservice.dto.response.ItemResponse;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
@@ -12,6 +13,7 @@ import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.service.ItemStatusMachine.ItemAction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
@@ -35,6 +37,7 @@ public class CatalogService {
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceItemRepository itemRepository;
     private final ServiceOrderRepository orderRepository;
+    private final ItemStatusMachine statusMachine;
 
     public List<CategoryResponse> listCategories() {
         return categoryRepository.findAllByEnabledTrueOrderBySortOrderAscIdAsc().stream()
@@ -42,20 +45,22 @@ public class CatalogService {
                 .toList();
     }
 
-    public PageResult<ItemResponse> listPublicItems(String category, Long categoryId, String keyword,
-                                                    Integer page, Integer pageSize) {
-        Pageable pageable = PageSupport.of(page, pageSize, Sort.by(Sort.Direction.ASC, "id"));
+    public PageResult<ItemPublicResponse> listPublicItems(String category, Long categoryId, String keyword,
+                                                          Integer page, Integer pageSize) {
+        // 默认按「最新发布」排序：ID 自增，倒序即最近创建/发布的项目在前。
+        Pageable pageable = PageSupport.of(page, pageSize, Sort.by(Sort.Direction.DESC, "id"));
         Page<ServiceItem> items = itemRepository.search(ServiceItemStatus.ON_SALE,
                 resolveCategoryId(category, categoryId), blankToNull(keyword), pageable);
-        return toPageResult(items);
+        Map<Long, String> names = categoryNames();
+        return PageResult.from(items, item -> ItemPublicResponse.from(item, names.get(item.getCategoryId())));
     }
 
-    public ItemResponse getPublicItem(Long id) {
+    public ItemPublicResponse getPublicItem(Long id) {
         ServiceItem item = findItem(id);
         if (item.getStatus() != ServiceItemStatus.ON_SALE) {
             throw new BizException(60003, "服务项目不存在", HttpStatus.NOT_FOUND);
         }
-        return ItemResponse.from(item, categoryName(item.getCategoryId()));
+        return ItemPublicResponse.from(item, categoryName(item.getCategoryId()));
     }
 
     public ItemResponse getAdminItem(Long id) {
@@ -100,7 +105,14 @@ public class CatalogService {
     public ItemResponse updateStatus(Long id, String status) {
         ServiceItem item = findItem(id);
         ServiceItemStatus target = parseStatus(status);
-        item.setStatus(target);
+        if (target != ServiceItemStatus.ON_SALE && target != ServiceItemStatus.OFF_SHELF) {
+            throw new BizException(10001, "上下架状态仅支持 ON_SALE 或 OFF_SHELF");
+        }
+        if (target == item.getStatus()) {
+            return ItemResponse.from(item, categoryName(item.getCategoryId()));
+        }
+        ItemAction action = target == ServiceItemStatus.ON_SALE ? ItemAction.RELIST : ItemAction.OFFLINE;
+        item.setStatus(statusMachine.transit(item.getStatus(), action));
         ServiceItem saved = itemRepository.save(item);
         return ItemResponse.from(saved, categoryName(saved.getCategoryId()));
     }

@@ -159,12 +159,12 @@ class PermissionIntegrationTest {
     }
 
     @Test
-    @DisplayName("7. 用户 A 查看用户 B 的订单详情：403 + code 1003")
-    void userViewOthersOrder_shouldReturn403And1003() throws Exception {
+    @DisplayName("7. 用户 A 查看用户 B 的订单详情：403 + code 80005")
+    void userViewOthersOrder_shouldReturn403And80005() throws Exception {
         mockMvc.perform(get("/api/v1/orders/{id}", data.orderOfB().getId())
                         .header(AUTH, bearer(data.tokenA())))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(1003));
+                .andExpect(jsonPath("$.code").value(80005));
     }
 
     private String bearer(String token) {

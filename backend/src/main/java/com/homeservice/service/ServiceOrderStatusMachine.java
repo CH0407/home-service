@@ -1,0 +1,47 @@
+package com.homeservice.service;
+
+import com.homeservice.common.BizException;
+import com.homeservice.entity.enums.OrderStatus;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+
+/**
+ * 订单状态机配置表，允许的流转以 docs/03-数据库.md 5.2 为准。
+ *
+ * <p>待确认 → 已确认 / 已拒绝 / 已取消；已确认 → 已完成 / 已取消；
+ * 已拒绝、待确认 → 待确认（改派）；已完成、已取消、已拒绝为终态（改派除外）。
+ * 非法流转统一抛 {@code code=80002}。</p>
+ */
+@Component
+public class ServiceOrderStatusMachine {
+
+    /** 订单状态动作。 */
+    public enum Action {
+        CONFIRM, REJECT, CANCEL, COMPLETE, REASSIGN
+    }
+
+    private record Transition(OrderStatus from, Action action) {
+    }
+
+    private static final Map<Transition, OrderStatus> TRANSITIONS = Map.of(
+            new Transition(OrderStatus.PENDING_CONFIRM, Action.CONFIRM), OrderStatus.CONFIRMED,
+            new Transition(OrderStatus.PENDING_CONFIRM, Action.REJECT), OrderStatus.REJECTED,
+            new Transition(OrderStatus.PENDING_CONFIRM, Action.CANCEL), OrderStatus.CANCELLED,
+            new Transition(OrderStatus.PENDING_CONFIRM, Action.REASSIGN), OrderStatus.PENDING_CONFIRM,
+            new Transition(OrderStatus.CONFIRMED, Action.CANCEL), OrderStatus.CANCELLED,
+            new Transition(OrderStatus.CONFIRMED, Action.COMPLETE), OrderStatus.COMPLETED,
+            new Transition(OrderStatus.REJECTED, Action.REASSIGN), OrderStatus.PENDING_CONFIRM
+    );
+
+    /** 计算下一状态；非法流转抛 80002。 */
+    public OrderStatus transit(OrderStatus current, Action action) {
+        OrderStatus target = TRANSITIONS.get(new Transition(current, action));
+        if (target == null) {
+            throw new BizException(80002, "当前订单状态不允许该操作：" + current + " - " + action,
+                    HttpStatus.CONFLICT);
+        }
+        return target;
+    }
+}
