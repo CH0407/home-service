@@ -71,7 +71,7 @@ onMounted(load)
         <el-empty v-if="summary.recentOrders.length === 0" description="暂无订单" :image-size="60" />
         <el-table v-else :data="summary.recentOrders" size="small">
           <el-table-column prop="orderNo" label="订单号" min-width="130" show-overflow-tooltip />
-          <el-table-column prop="customerName" label="客户" width="80" show-overflow-tooltip />
+          <el-table-column prop="contactName" label="客户" width="80" show-overflow-tooltip />
           <el-table-column label="状态" width="86">
             <template #default="{ row }">
               <StatusTag :dict="ORDER_STATUS" :code="row.status" />

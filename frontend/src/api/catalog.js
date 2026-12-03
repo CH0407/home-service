@@ -13,6 +13,14 @@ export function getItem(id) {
     return request.get(`/v1/service-items/${id}`)
 }
 
+export function listAdminItems(params) {
+    return request.get('/v1/admin/service-items', { params })
+}
+
+export function getAdminItem(id) {
+    return request.get(`/v1/admin/service-items/${id}`)
+}
+
 export function createItem(payload) {
     return request.post('/v1/admin/service-items', payload)
 }

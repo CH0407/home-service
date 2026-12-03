@@ -10,6 +10,9 @@ const collapsed = ref(localStorage.getItem('hs.admin.nav.collapsed') === '1')
 
 const menus = [
   { path: '/admin', label: '后台首页', exact: true },
+  { path: '/admin/statistics', label: '数据统计' },
+  { path: '/admin/items', label: '服务项目' },
+  { path: '/admin/staffs', label: '服务人员' },
   { path: '/admin/applications', label: '全部申请', query: {} },
   { path: '/admin/applications', label: '待审核申请', query: { status: 'PENDING' } },
   { path: '/admin/applications', label: '已通过申请', query: { status: 'APPROVED' } },

@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import { createItem, getItem, updateItem } from '@/api/catalog'
+import { createItem, getAdminItem, updateItem } from '@/api/catalog'
 import { ITEM_CATEGORIES, UNITS } from '@/utils/constants'
 import { fenToYuan, yuanToFen } from '@/utils/format'
 
@@ -39,7 +39,7 @@ async function load() {
   if (!isEdit.value) return
   loading.value = true
   try {
-    const data = await getItem(id.value)
+    const data = await getAdminItem(id.value)
     Object.assign(form, {
       name: data.name,
       category: data.category,
@@ -77,7 +77,7 @@ async function submit() {
     if (isEdit.value) await updateItem(id.value, payload)
     else await createItem(payload)
     ElMessage.success('保存成功')
-    router.push('/items')
+    router.push('/admin/items')
   } catch {
     // 错误已提示
   } finally {
@@ -92,7 +92,7 @@ onMounted(load)
   <div v-loading="loading">
     <PageHeader :title="isEdit ? '编辑服务项目' : '新增服务项目'" description="价格以元输入，提交时换算为分">
       <template #actions>
-        <el-button @click="router.push('/items')">返回列表</el-button>
+        <el-button @click="router.push('/admin/items')">返回列表</el-button>
       </template>
     </PageHeader>
 
@@ -128,7 +128,7 @@ onMounted(load)
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
-          <el-button @click="router.push('/items')">取消</el-button>
+          <el-button @click="router.push('/admin/items')">取消</el-button>
         </el-form-item>
       </el-form>
     </el-card>

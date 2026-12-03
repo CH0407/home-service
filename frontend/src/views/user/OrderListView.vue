@@ -78,7 +78,7 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="rows" border>
         <el-table-column prop="orderNo" label="订单号" min-width="150" />
-        <el-table-column prop="customerName" label="客户" width="100" />
+        <el-table-column prop="contactName" label="客户" width="100" />
         <el-table-column prop="itemNameSnapshot" label="服务项目" min-width="130" />
         <el-table-column prop="staffName" label="上门人员" width="110" />
         <el-table-column label="上门时间" width="170">

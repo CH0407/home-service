@@ -1,17 +1,20 @@
 <script setup>
-import { onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
-import { listItems, deleteItem, updateItemStatus } from '@/api/catalog'
+import { listItems, listAdminItems, deleteItem, updateItemStatus } from '@/api/catalog'
 import { ITEM_CATEGORIES, ITEM_STATUS, UNITS } from '@/utils/constants'
 import { fenToYuan } from '@/utils/format'
 
 /** 服务项目列表：对应旧版 item/list.html（筛选 + 分页 + 行内上下架/删除） */
+const route = useRoute()
 const router = useRouter()
-const { rows, total, loading, query, load, search, reset, changePage } = useList(listItems, {
+const isAdmin = computed(() => route.path.startsWith('/admin'))
+const fetcher = (params) => (isAdmin.value ? listAdminItems(params) : listItems(params))
+const { rows, total, loading, query, load, search, reset, changePage } = useList(fetcher, {
   keyword: '',
   category: '',
   status: '',
@@ -36,9 +39,12 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="服务项目" description="上架状态与价格决定游客可见范围，调价只影响新订单">
-      <template #actions>
-        <el-button type="primary" @click="router.push('/items/new')">新增项目</el-button>
+    <PageHeader
+      title="服务项目"
+      :description="isAdmin ? '管理上架状态与价格，调价只影响新订单' : '上架服务项目与价格一览'"
+    >
+      <template v-if="isAdmin" #actions>
+        <el-button type="primary" @click="router.push('/admin/items/new')">新增项目</el-button>
       </template>
     </PageHeader>
 
@@ -52,7 +58,7 @@ onMounted(load)
             <el-option v-for="c in ITEM_CATEGORIES" :key="c" :label="c" :value="c" />
           </el-select>
         </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item v-if="isAdmin" label="状态">
           <el-select v-model="query.status" placeholder="全部" clearable style="width: 120px">
             <el-option label="上架" value="ON_SALE" />
             <el-option label="下架" value="OFF_SHELF" />
@@ -76,9 +82,9 @@ onMounted(load)
         <el-table-column label="状态" width="90">
           <template #default="{ row }"><StatusTag :dict="ITEM_STATUS" :code="row.status" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column v-if="isAdmin" label="操作" width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/items/${row.id}/edit`)">编辑</el-button>
+            <el-button link type="primary" @click="router.push(`/admin/items/${row.id}/edit`)">编辑</el-button>
             <el-button link @click="toggleStatus(row)">{{ row.status === 'ON_SALE' ? '下架' : '上架' }}</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>

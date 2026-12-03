@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import { createStaff, getStaff, updateStaff } from '@/api/staff'
+import { createStaff, getAdminStaff, updateStaff } from '@/api/staff'
 import { GENDERS, SERVICE_TYPES, STAFF_STATUS } from '@/utils/constants'
 
 /** 服务人员表单：对应旧版 staff/form.html（新增/编辑双模式） */
@@ -41,7 +41,7 @@ async function load() {
   if (!isEdit.value) return
   loading.value = true
   try {
-    const data = await getStaff(id.value)
+    const data = await getAdminStaff(id.value)
     Object.assign(form, {
       name: data.name,
       gender: data.gender === 'MALE' ? '男' : data.gender === 'FEMALE' ? '女' : '未知',
@@ -81,7 +81,7 @@ async function submit() {
     if (isEdit.value) await updateStaff(id.value, payload)
     else await createStaff(payload)
     ElMessage.success('保存成功')
-    router.push('/staffs')
+    router.push('/admin/staffs')
   } catch {
     // 错误已提示
   } finally {
@@ -96,7 +96,7 @@ onMounted(load)
   <div v-loading="loading">
     <PageHeader :title="isEdit ? '编辑服务人员' : '新增服务人员'" description="人员档案与账号一一对应">
       <template #actions>
-        <el-button @click="router.push('/staffs')">返回列表</el-button>
+        <el-button @click="router.push('/admin/staffs')">返回列表</el-button>
       </template>
     </PageHeader>
 
@@ -137,7 +137,7 @@ onMounted(load)
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
-          <el-button @click="router.push('/staffs')">取消</el-button>
+          <el-button @click="router.push('/admin/staffs')">取消</el-button>
         </el-form-item>
       </el-form>
     </el-card>

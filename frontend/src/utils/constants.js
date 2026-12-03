@@ -85,8 +85,15 @@ export const ITEM_CATEGORIES = [
 /** 计价单位（旧页面硬编码） */
 export const UNITS = ['次', '小时', '天', '月', '件', '平方米']
 
-/** 性别（旧页面 GENDERS） */
+/** 性别（旧页面 GENDERS，表单下拉仍用中文值） */
 export const GENDERS = ['女', '男']
+
+/** 性别枚举（后端 Gender：MALE / FEMALE / UNKNOWN） */
+export const GENDER = {
+  MALE: { text: '男', type: 'primary' },
+  FEMALE: { text: '女', type: 'danger' },
+  UNKNOWN: { text: '未知', type: 'info' },
+}
 
 /** 预约时间段（旧页面硬编码） */
 export const TIME_SLOTS = ['上午（08:00-12:00）', '下午（12:00-18:00）', '晚上（18:00-21:00）']

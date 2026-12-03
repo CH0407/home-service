@@ -15,7 +15,6 @@ const unread = computed(() => notifications.unreadCount)
 const userMenu = [
   { path: '/orders', label: '订单管理' },
   { path: '/appointments', label: '预约管理' },
-  { path: '/statistics', label: '数据统计' },
   { path: '/notifications', label: '通知中心' },
 ]
 

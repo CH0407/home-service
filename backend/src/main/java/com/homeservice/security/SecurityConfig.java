@@ -1,7 +1,9 @@
 package com.homeservice.security;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -9,25 +11,58 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * 安全配置骨架：无状态、CSRF 关闭、公开接口白名单。
- * 完整 JWT 过滤器在后续课程接入，这里先保证骨架可运行。
+ * 无状态 JWT 安全配置。
+ *
+ * <p>公开白名单与 docs/api-permissions.md、docs/05-接口清单.md 保持一致：
+ * 注册/登录、服务分类与项目浏览、人员浏览无需登录；审计日志仅超级管理员；
+ * 其余管理端接口要求 ADMIN/SUPER_ADMIN，业务接口要求登录。</p>
  */
 @Configuration
 @EnableWebSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
+
+    private final JwtService jwtService;
+    private final TokenBlacklist tokenBlacklist;
+    private final RestAuthenticationEntryPoint authenticationEntryPoint;
+    private final RestAccessDeniedHandler accessDeniedHandler;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        JwtAuthenticationFilter jwtAuthenticationFilter =
+                new JwtAuthenticationFilter(jwtService, tokenBlacklist);
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health", "/api/v1/auth/**").permitAll()
+                        // 健康检查与认证入口
+                        .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/accounts", "/api/v1/auth/tokens").permitAll()
+                        // 公开浏览：分类、上架项目、已公开人员
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/service-categories",
+                                "/api/v1/service-items",
+                                "/api/v1/service-items/**",
+                                "/api/v1/staff",
+                                "/api/v1/staff/**").permitAll()
+                        // 审计日志仅超级管理员（docs/04 · 2.5）
+                        .requestMatchers(HttpMethod.GET, "/api/v1/admin/audit-logs/**").hasRole("SUPER_ADMIN")
+                        // 其余管理端接口
+                        .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // 经营统计仅管理员；工作台登录用户均可访问（前端用户工作台依赖）
+                        .requestMatchers(HttpMethod.GET, "/api/v1/statistics/**")
+                        .hasAnyRole("ADMIN", "SUPER_ADMIN")
+                        // 其余接口需登录
                         .anyRequest().authenticated())
+                .exceptionHandling(handling -> handling
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
                 .httpBasic(AbstractHttpConfigurer::disable)
-                .formLogin(AbstractHttpConfigurer::disable);
+                .formLogin(AbstractHttpConfigurer::disable)
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 

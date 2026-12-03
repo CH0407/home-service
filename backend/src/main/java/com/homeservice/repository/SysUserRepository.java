@@ -10,5 +10,11 @@ public interface SysUserRepository extends JpaRepository<SysUser, Long> {
 
     Optional<SysUser> findByUsername(String username);
 
+    Optional<SysUser> findByPhone(String phone);
+
+    Optional<SysUser> findByUsernameOrPhone(String username, String phone);
+
     boolean existsByUsername(String username);
+
+    boolean existsByPhone(String phone);
 }

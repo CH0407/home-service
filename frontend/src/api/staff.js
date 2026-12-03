@@ -9,6 +9,14 @@ export function getStaff(id) {
     return request.get(`/v1/staff/${id}`)
 }
 
+export function listAdminStaff(params) {
+    return request.get('/v1/admin/staff', { params })
+}
+
+export function getAdminStaff(id) {
+    return request.get(`/v1/admin/staff/${id}`)
+}
+
 export function createStaff(payload) {
     return request.post('/v1/admin/staff', payload)
 }

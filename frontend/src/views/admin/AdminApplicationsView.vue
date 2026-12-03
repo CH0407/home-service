@@ -6,7 +6,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
 import { batchApplications, listApplications } from '@/api/applications'
-import { APPLICATION_STATUS, SERVICE_TYPES } from '@/utils/constants'
+import { APPLICATION_STATUS, GENDER, SERVICE_TYPES } from '@/utils/constants'
 import { formatDateTime } from '@/utils'
 
 /** 入驻申请审核列表：对应旧版 admin/applications.html（筛选 + 批量审核 + 分页） */
@@ -90,7 +90,9 @@ onMounted(load)
       <el-table v-loading="loading" :data="rows" border @selection-change="(val) => (selected = val)">
         <el-table-column type="selection" width="46" :selectable="(row) => row.status === 'PENDING'" />
         <el-table-column prop="name" label="姓名" width="100" />
-        <el-table-column prop="gender" label="性别" width="80" />
+        <el-table-column label="性别" width="80">
+          <template #default="{ row }"><StatusTag :dict="GENDER" :code="row.gender" /></template>
+        </el-table-column>
         <el-table-column prop="phone" label="电话" width="130" />
         <el-table-column prop="serviceType" label="服务类型" min-width="120" />
         <el-table-column prop="yearsOfExperience" label="年限" width="80" />

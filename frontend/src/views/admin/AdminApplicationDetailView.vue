@@ -6,8 +6,9 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { approveApplication, getApplication, rejectApplication } from '@/api/applications'
 import { listAuditLogs } from '@/api/admin'
-import { APPLICATION_STATUS } from '@/utils/constants'
+import { APPLICATION_STATUS, GENDER } from '@/utils/constants'
 import { formatDateTime } from '@/utils'
+import { statusText } from '@/utils/format'
 
 /** 申请详情：对应旧版 admin/application-detail.html（左：资料 + 审核日志；右：通过/驳回操作卡） */
 const route = useRoute()
@@ -85,7 +86,7 @@ onMounted(load)
           </template>
           <el-descriptions :column="2" border>
             <el-descriptions-item label="姓名">{{ detail?.name }}</el-descriptions-item>
-            <el-descriptions-item label="性别">{{ detail?.gender }}</el-descriptions-item>
+            <el-descriptions-item label="性别">{{ statusText(GENDER, detail?.gender, '未知') }}</el-descriptions-item>
             <el-descriptions-item label="电话">{{ detail?.phone }}</el-descriptions-item>
             <el-descriptions-item label="身份证号">{{ detail?.idCardMasked || '已脱敏' }}</el-descriptions-item>
             <el-descriptions-item label="服务类型">{{ detail?.serviceType }}</el-descriptions-item>

@@ -11,18 +11,13 @@ const unread = computed(() => notifications.unreadCount)
 const groups = [
   {
     title: '概览',
-    items: [
-      { path: '/dashboard', label: '工作台' },
-      { path: '/statistics', label: '数据统计' },
-    ],
+    items: [{ path: '/dashboard', label: '工作台' }],
   },
   {
     title: '业务',
     items: [
       { path: '/orders', label: '订单管理' },
       { path: '/appointments', label: '预约管理' },
-      { path: '/items', label: '服务项目' },
-      { path: '/staffs', label: '服务人员' },
     ],
   },
   {

@@ -21,7 +21,7 @@ const id = computed(() => route.params.id)
 const isEdit = computed(() => Boolean(id.value))
 
 const form = reactive({
-  customerName: '',
+  contactName: '',
   customerPhone: '',
   itemId: null,
   staffId: null,
@@ -35,7 +35,7 @@ const selectedItem = computed(() => items.value.find((item) => item.id === form.
 const totalFen = computed(() => (selectedItem.value?.priceFen || 0) * (form.quantity || 0))
 
 const rules = {
-  customerName: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
+  contactName: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
   customerPhone: [
     { required: true, message: '请输入联系电话', trigger: 'blur' },
     { pattern: /^1[3-9]\d{9}$/, message: '手机号格式不正确', trigger: 'blur' },
@@ -71,7 +71,7 @@ async function loadEntity() {
   try {
     const data = await getOrder(id.value)
     Object.assign(form, {
-      customerName: data.contactName,
+      contactName: data.contactName,
       customerPhone: data.contactPhone,
       itemId: data.itemId,
       staffId: data.staffId,
@@ -94,7 +94,7 @@ async function submit() {
   const payload = {
     itemId: form.itemId,
     staffId: form.staffId,
-    contactName: form.customerName.trim(),
+    contactName: form.contactName.trim(),
     contactPhone: form.customerPhone.trim(),
     addressText: form.address.trim(),
     serviceStartAt: form.serviceStartAt,
@@ -135,8 +135,8 @@ onMounted(async () => {
 
     <el-card shadow="never" class="card">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="form">
-        <el-form-item label="联系人" prop="customerName">
-          <el-input v-model="form.customerName" maxlength="50" />
+        <el-form-item label="联系人" prop="contactName">
+          <el-input v-model="form.contactName" maxlength="50" />
         </el-form-item>
         <el-form-item label="联系电话" prop="customerPhone">
           <el-input v-model="form.customerPhone" maxlength="11" />

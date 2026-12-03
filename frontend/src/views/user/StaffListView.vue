@@ -1,16 +1,19 @@
 <script setup>
-import { onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
-import { listStaff, deleteStaff } from '@/api/staff'
-import { SERVICE_TYPES, STAFF_STATUS } from '@/utils/constants'
+import { listStaff, listAdminStaff, deleteStaff } from '@/api/staff'
+import { GENDER, SERVICE_TYPES, STAFF_STATUS } from '@/utils/constants'
 
 /** 服务人员列表：对应旧版 staff/list.html（筛选 + 分页 + 行内删除） */
+const route = useRoute()
 const router = useRouter()
-const { rows, total, loading, query, load, search, reset, changePage } = useList(listStaff, {
+const isAdmin = computed(() => route.path.startsWith('/admin'))
+const fetcher = (params) => (isAdmin.value ? listAdminStaff(params) : listStaff(params))
+const { rows, total, loading, query, load, search, reset, changePage } = useList(fetcher, {
   keyword: '',
   serviceType: '',
   status: '',
@@ -28,9 +31,12 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="服务人员" description="只有审核通过且未拉黑的人员才对游客公开">
-      <template #actions>
-        <el-button type="primary" @click="router.push('/staffs/new')">新增人员</el-button>
+    <PageHeader
+      title="服务人员"
+      :description="isAdmin ? '管理服务人员档案与状态' : '只有审核通过且未拉黑的人员才对游客公开'"
+    >
+      <template v-if="isAdmin" #actions>
+        <el-button type="primary" @click="router.push('/admin/staffs/new')">新增人员</el-button>
       </template>
     </PageHeader>
 
@@ -44,7 +50,7 @@ onMounted(load)
             <el-option v-for="t in SERVICE_TYPES" :key="t" :label="t" :value="t" />
           </el-select>
         </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item v-if="isAdmin" label="状态">
           <el-select v-model="query.status" placeholder="全部" clearable style="width: 130px">
             <el-option v-for="(v, k) in STAFF_STATUS" :key="k" :label="v.text" :value="k" />
           </el-select>
@@ -57,7 +63,9 @@ onMounted(load)
 
       <el-table v-loading="loading" :data="rows" border>
         <el-table-column prop="name" label="姓名" width="100" />
-        <el-table-column prop="gender" label="性别" width="80" />
+        <el-table-column label="性别" width="80">
+          <template #default="{ row }"><StatusTag :dict="GENDER" :code="row.gender" /></template>
+        </el-table-column>
         <el-table-column prop="phone" label="电话" width="130" />
         <el-table-column prop="serviceType" label="服务类型" min-width="140" />
         <el-table-column prop="yearsOfExperience" label="从业年限" width="100" />
@@ -68,9 +76,9 @@ onMounted(load)
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><StatusTag :dict="STAFF_STATUS" :code="row.status" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column v-if="isAdmin" label="操作" width="130" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/staffs/${row.id}/edit`)">编辑</el-button>
+            <el-button link type="primary" @click="router.push(`/admin/staffs/${row.id}/edit`)">编辑</el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
