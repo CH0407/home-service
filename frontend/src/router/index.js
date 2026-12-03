@@ -1,23 +1,226 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
+/**
+ * 路由表：与旧版 Thymeleaf 路径一一对应，路径尽量保持不变，便于对照与联调。
+ * 旧版的三级拦截器改为 meta：requiresAuth / userOnly / roles。
+ */
 const routes = [
   {
     path: '/',
-    name: 'home',
-    component: () => import('@/views/HomeView.vue'),
-    meta: { title: '首页' },
+    component: () => import('@/layouts/PublicLayout.vue'),
+    children: [
+      {
+        path: '',
+        name: 'home',
+        component: () => import('@/views/public/HomeView.vue'),
+        meta: { title: '首页' },
+      },
+      {
+        path: 'login',
+        name: 'login',
+        component: () => import('@/views/public/LoginView.vue'),
+        meta: { title: '登录', guestOnly: true },
+      },
+      {
+        path: 'register',
+        name: 'register',
+        component: () => import('@/views/public/RegisterView.vue'),
+        meta: { title: '注册', guestOnly: true },
+      },
+      {
+        path: '403',
+        name: 'forbidden',
+        component: () => import('@/views/public/ForbiddenView.vue'),
+        meta: { title: '无权访问' },
+      },
+      {
+        path: ':pathMatch(.*)*',
+        name: 'not-found',
+        component: () => import('@/views/public/NotFoundView.vue'),
+        meta: { title: '页面不存在' },
+      },
+    ],
   },
   {
-    path: '/:pathMatch(.*)*',
-    name: 'not-found',
-    component: () => import('@/views/NotFoundView.vue'),
-    meta: { title: '页面不存在' },
+    // 用户端控制台：旧版 common + sidebar 布局
+    path: '/',
+    component: () => import('@/layouts/UserLayout.vue'),
+    children: [
+      {
+        path: 'dashboard',
+        name: 'dashboard',
+        component: () => import('@/views/user/DashboardView.vue'),
+        meta: { title: '工作台', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'statistics',
+        name: 'statistics',
+        component: () => import('@/views/user/StatisticsView.vue'),
+        meta: { title: '数据统计', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'items',
+        name: 'items',
+        component: () => import('@/views/user/ItemListView.vue'),
+        meta: { title: '服务项目', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'items/new',
+        name: 'item-create',
+        component: () => import('@/views/user/ItemFormView.vue'),
+        meta: { title: '新增服务项目', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'items/:id/edit',
+        name: 'item-edit',
+        component: () => import('@/views/user/ItemFormView.vue'),
+        meta: { title: '编辑服务项目', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'staffs',
+        name: 'staffs',
+        component: () => import('@/views/user/StaffListView.vue'),
+        meta: { title: '服务人员', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'staffs/new',
+        name: 'staff-create',
+        component: () => import('@/views/user/StaffFormView.vue'),
+        meta: { title: '新增服务人员', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'staffs/:id/edit',
+        name: 'staff-edit',
+        component: () => import('@/views/user/StaffFormView.vue'),
+        meta: { title: '编辑服务人员', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'orders',
+        name: 'orders',
+        component: () => import('@/views/user/OrderListView.vue'),
+        meta: { title: '订单管理', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'orders/new',
+        name: 'order-create',
+        component: () => import('@/views/user/OrderFormView.vue'),
+        meta: { title: '新建订单', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'orders/:id/edit',
+        name: 'order-edit',
+        component: () => import('@/views/user/OrderFormView.vue'),
+        meta: { title: '编辑订单', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'appointments',
+        name: 'appointments',
+        component: () => import('@/views/user/AppointmentListView.vue'),
+        meta: { title: '预约管理', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'appointments/new',
+        name: 'appointment-create',
+        component: () => import('@/views/user/AppointmentFormView.vue'),
+        meta: { title: '新增预约', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'appointments/:id/edit',
+        name: 'appointment-edit',
+        component: () => import('@/views/user/AppointmentFormView.vue'),
+        meta: { title: '编辑预约', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'appointments/:id/success',
+        name: 'appointment-success',
+        component: () => import('@/views/user/AppointmentSuccessView.vue'),
+        meta: { title: '预约成功', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'apply',
+        name: 'apply',
+        component: () => import('@/views/user/ApplyView.vue'),
+        meta: { title: '入驻申请', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'my-application',
+        name: 'my-application',
+        component: () => import('@/views/user/MyApplicationView.vue'),
+        meta: { title: '我的入驻申请', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'notifications',
+        name: 'notifications',
+        component: () => import('@/views/user/NotificationsView.vue'),
+        meta: { title: '消息通知', requiresAuth: true, userOnly: true },
+      },
+    ],
+  },
+  {
+    // 管理端：旧版 /admin/** + admin 布局（顶部栏 + 侧栏，无页脚）
+    path: '/admin',
+    component: () => import('@/layouts/AdminLayout.vue'),
+    meta: { requiresAuth: true, roles: ['ADMIN', 'SUPER_ADMIN'] },
+    children: [
+      {
+        path: '',
+        name: 'admin-home',
+        component: () => import('@/views/admin/AdminDashboardView.vue'),
+        meta: { title: '后台首页' },
+      },
+      {
+        path: 'applications',
+        name: 'admin-applications',
+        component: () => import('@/views/admin/AdminApplicationsView.vue'),
+        meta: { title: '入驻申请审核' },
+      },
+      {
+        path: 'applications/:id',
+        name: 'admin-application-detail',
+        component: () => import('@/views/admin/AdminApplicationDetailView.vue'),
+        meta: { title: '申请详情' },
+      },
+      {
+        path: 'logs',
+        name: 'admin-logs',
+        component: () => import('@/views/admin/AdminLogsView.vue'),
+        meta: { title: '审核操作日志' },
+      },
+    ],
   },
 ]
 
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+
+  // 未登录访问受保护路由：替代旧版 LoginInterceptor 的 302 /login?required
+  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  // 管理员不允许进入用户端页面：替代 UserOnlyInterceptor 的 302 /admin
+  if (to.meta.userOnly && auth.isAdmin) {
+    return { name: 'admin-home' }
+  }
+
+  // 角色限制：替代 AdminInterceptor 的 302 /admin/access-denied（这里用 403 页面）
+  if (to.meta.roles && !to.meta.roles.includes(auth.role)) {
+    return { name: 'forbidden' }
+  }
+
+  // 已登录再访问登录/注册页
+  if (to.meta.guestOnly && auth.isLoggedIn) {
+    return auth.isAdmin ? { name: 'admin-home' } : { name: 'dashboard' }
+  }
+
+  return true
 })
 
 router.afterEach((to) => {

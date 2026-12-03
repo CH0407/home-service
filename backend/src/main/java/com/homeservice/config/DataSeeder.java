@@ -1,0 +1,394 @@
+package com.homeservice.config;
+
+import com.homeservice.entity.ServiceCategory;
+import com.homeservice.entity.ServiceItem;
+import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.SysUser;
+import com.homeservice.entity.enums.OperatorType;
+import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.ServiceItemStatus;
+import com.homeservice.entity.enums.UserRole;
+import com.homeservice.entity.enums.UserStatus;
+import com.homeservice.repository.ServiceCategoryRepository;
+import com.homeservice.repository.ServiceItemRepository;
+import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.SysUserRepository;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 开发环境种子数据初始化器。
+ *
+ * <p>只在 {@code dev} profile 下注册为 Bean，生产环境（standalone / prod）不会加载，
+ * 从机制上避免误在生产库写入测试数据。</p>
+ *
+ * <p>覆盖范围：</p>
+ * <ol>
+ *     <li>3 个角色：user / admin / superadmin。当前库结构把角色放在 {@code sys_user.role} 列，
+ *         尚未建 RBAC 表（{@code sys_role}、{@code sys_permission}），因此这里通过
+ *         「每个角色至少一个代表账号」把角色落到数据上；权限点与角色的映射留待第 5 课补齐。</li>
+ *     <li>10 个服务分类。</li>
+ *     <li>22 个测试账号：20 个客户（编号 2024001 - 2024020）、admin01、root01，
+ *         统一密码 {@code Test@1234}，密码经 BCrypt 加密后落库，库中不保存明文。</li>
+ *     <li>50 个服务项目（10 个分类 × 5 个），覆盖 {@link ServiceItemStatus} 的全部取值。</li>
+ *     <li>20 笔订单，覆盖 {@link OrderStatus} 的全部 5 种状态。</li>
+ * </ol>
+ *
+ * <p><b>幂等性</b>：所有写入都先按业务唯一键查一次（账号用 username、分类用 name、
+ * 项目用 categoryId + name、订单用 orderNo），已存在则跳过。因此重复启动 Spring Boot
+ * 不会触发主键或唯一键冲突，也不会重复插入；中途失败后重启可以继续补齐缺失数据。</p>
+ *
+ * <p><b>数据安全</b>：姓名统一使用「测试客户 / 测试管理员」这类虚构称呼，
+ * 手机号统一使用 1380000 开头的虚构号段，地址为虚构地址，不含任何真实个人信息。</p>
+ */
+@Component
+@Profile("dev")
+@RequiredArgsConstructor
+public class DataSeeder implements CommandLineRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(DataSeeder.class);
+
+    /** 所有种子账号的统一密码（仅开发环境使用）。 */
+    private static final String SEED_PASSWORD = "Test@1234";
+
+    /** 客户账号编号区间：2024001 - 2024020。 */
+    private static final int FIRST_CUSTOMER_NO = 2024001;
+    private static final int CUSTOMER_COUNT = 20;
+
+    /** 管理员与超级管理员账号。 */
+    private static final String ADMIN_USERNAME = "admin01";
+    private static final String ROOT_USERNAME = "root01";
+
+    /** 订单数量，按 5 种状态均分。 */
+    private static final int ORDER_COUNT = 20;
+
+    private static final List<OrderStatus> ORDER_STATUSES = List.of(
+            OrderStatus.PENDING_CONFIRM,
+            OrderStatus.CONFIRMED,
+            OrderStatus.COMPLETED,
+            OrderStatus.CANCELLED,
+            OrderStatus.REJECTED);
+
+    private final SysUserRepository userRepository;
+    private final ServiceCategoryRepository categoryRepository;
+    private final ServiceItemRepository itemRepository;
+    private final ServiceOrderRepository orderRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @Override
+    @Transactional
+    public void run(String... args) {
+        log.info("[DataSeeder] 开发环境种子数据初始化开始（账号 / 分类 / 项目 / 订单）");
+
+        List<SysUser> customers = seedRolesAndAccounts();
+        List<ServiceCategory> categories = seedCategories();
+        List<ServiceItem> items = seedItems(categories);
+        int createdOrders = seedOrders(customers, items);
+
+        log.info("[DataSeeder] 初始化结束：本次新增订单 {} 条；重复启动时已存在的数据会自动跳过",
+                createdOrders);
+    }
+
+    // ------------------------------------------------------------------
+    // 1. 角色 + 账号
+    // ------------------------------------------------------------------
+
+    /**
+     * 初始化 3 个角色对应的代表账号，并返回 20 个客户账号。
+     *
+     * <p>角色以 {@code sys_user.role} 的枚举值落地：</p>
+     * <ul>
+     *     <li>{@code user} → {@link UserRole#USER}，代表账号为 2024001 - 2024020；</li>
+     *     <li>{@code admin} → {@link UserRole#ADMIN}，代表账号 admin01；</li>
+     *     <li>{@code superadmin} → {@link UserRole#SUPER_ADMIN}，代表账号 root01。</li>
+     * </ul>
+     */
+    private List<SysUser> seedRolesAndAccounts() {
+        List<SysUser> customers = new ArrayList<>(CUSTOMER_COUNT);
+        int created = 0;
+
+        for (int i = 0; i < CUSTOMER_COUNT; i++) {
+            String username = String.valueOf(FIRST_CUSTOMER_NO + i);
+            boolean exists = userRepository.existsByUsername(username);
+            SysUser customer = ensureAccount(
+                    username,
+                    String.format("1380000%04d", i + 1),
+                    "测试客户" + username,
+                    UserRole.USER);
+            if (!exists) {
+                created++;
+            }
+            customers.add(customer);
+        }
+
+        SysUser admin = ensureAccount(ADMIN_USERNAME, "13800000091", "测试管理员", UserRole.ADMIN);
+        SysUser root = ensureAccount(ROOT_USERNAME, "13800000092", "测试超级管理员", UserRole.SUPER_ADMIN);
+
+        log.info("[DataSeeder] 角色就绪：user（{} 个客户账号，本次新增 {}）/ admin（{}）/ superadmin（{}）；"
+                        + "权限点与角色的映射待第 5 课补齐",
+                customers.size(), created, admin.getUsername(), root.getUsername());
+        return customers;
+    }
+
+    /** 按 username 幂等创建账号；已存在则直接返回。 */
+    private SysUser ensureAccount(String username, String phone, String nickname, UserRole role) {
+        return userRepository.findByUsername(username).orElseGet(() -> {
+            SysUser user = new SysUser();
+            user.setUsername(username);
+            user.setPhone(phone);
+            // 统一密码经 BCrypt 加密，库中只留哈希
+            user.setPassword(passwordEncoder.encode(SEED_PASSWORD));
+            user.setNickname(nickname);
+            user.setRole(role);
+            user.setStatus(UserStatus.ACTIVE);
+            return userRepository.save(user);
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // 2. 服务分类
+    // ------------------------------------------------------------------
+
+    private List<ServiceCategory> seedCategories() {
+        List<ServiceCategory> categories = new ArrayList<>(CATEGORY_SEEDS.size());
+        int created = 0;
+
+        for (CategorySeed seed : CATEGORY_SEEDS) {
+            ServiceCategory category = categoryRepository.findByName(seed.name()).orElse(null);
+            if (category == null) {
+                ServiceCategory entity = new ServiceCategory();
+                entity.setName(seed.name());
+                entity.setSortOrder(seed.sortOrder());
+                entity.setEnabled(Boolean.TRUE);
+                category = categoryRepository.save(entity);
+                created++;
+            }
+            categories.add(category);
+        }
+
+        log.info("[DataSeeder] 服务分类就绪：共 {} 个（本次新增 {}）", categories.size(), created);
+        return categories;
+    }
+
+    // ------------------------------------------------------------------
+    // 3. 服务项目
+    // ------------------------------------------------------------------
+
+    /**
+     * 每个分类 5 个项目，合计 50 个；每个分类的最后一项固定为「下架」，
+     * 使 {@link ServiceItemStatus} 的 ON_SALE / OFF_SHELF 都有数据。
+     */
+    private List<ServiceItem> seedItems(List<ServiceCategory> categories) {
+        List<ServiceItem> items = new ArrayList<>(50);
+        int created = 0;
+
+        for (int c = 0; c < CATEGORY_SEEDS.size(); c++) {
+            ServiceCategory category = categories.get(c);
+            List<ItemSeed> seeds = CATEGORY_SEEDS.get(c).items();
+
+            for (int i = 0; i < seeds.size(); i++) {
+                ItemSeed seed = seeds.get(i);
+                ServiceItem item = itemRepository
+                        .findByCategoryIdAndName(category.getId(), seed.name())
+                        .orElse(null);
+                if (item == null) {
+                    ServiceItem entity = new ServiceItem();
+                    entity.setCategoryId(category.getId());
+                    entity.setName(seed.name());
+                    entity.setSummary(seed.summary());
+                    entity.setPriceFen(seed.priceFen());
+                    entity.setUnit(seed.unit());
+                    entity.setDurationMinutes(seed.durationMinutes());
+                    entity.setDescription(seed.summary() + "（开发环境种子数据）");
+                    entity.setStatus(i == seeds.size() - 1
+                            ? ServiceItemStatus.OFF_SHELF
+                            : ServiceItemStatus.ON_SALE);
+                    entity.setSalesCount(10 + c * 5 + i);
+                    item = itemRepository.save(entity);
+                    created++;
+                }
+                items.add(item);
+            }
+        }
+
+        long onSale = items.stream().filter(it -> it.getStatus() == ServiceItemStatus.ON_SALE).count();
+        log.info("[DataSeeder] 服务项目就绪：共 {} 个（本次新增 {}），其中上架 {} 个、下架 {} 个",
+                items.size(), created, onSale, items.size() - onSale);
+        return items;
+    }
+
+    // ------------------------------------------------------------------
+    // 4. 订单
+    // ------------------------------------------------------------------
+
+    /**
+     * 生成 20 笔订单，按 {@link OrderStatus} 的 5 种状态循环均分。
+     *
+     * <p>注意：{@code service_order} 上有「已确认订单的项目 + 30 分钟时间片」唯一索引，
+     * 因此每笔订单的上门时间都落在不同日期，避免 CONFIRMED 状态互相冲突。</p>
+     */
+    private int seedOrders(List<SysUser> customers, List<ServiceItem> items) {
+        List<ServiceItem> sellable = items.stream()
+                .filter(item -> item.getStatus() == ServiceItemStatus.ON_SALE)
+                .toList();
+        LocalDate baseDate = LocalDate.now().plusDays(1);
+        LocalDateTime now = LocalDateTime.now();
+        int created = 0;
+
+        for (int i = 0; i < ORDER_COUNT; i++) {
+            String orderNo = String.format("DEV-SEED-%05d", i + 1);
+            if (orderRepository.existsByOrderNo(orderNo)) {
+                continue;
+            }
+
+            OrderStatus status = ORDER_STATUSES.get(i % ORDER_STATUSES.size());
+            ServiceItem item = sellable.get((i * 3) % sellable.size());
+            SysUser customer = customers.get(i % customers.size());
+            int quantity = 1 + (i % 3);
+            LocalDateTime serviceStart = baseDate.plusDays(i).atTime(9 + (i % 8), 0);
+
+            ServiceOrder order = new ServiceOrder();
+            order.setOrderNo(orderNo);
+            order.setUserId(customer.getId());
+            order.setItemId(item.getId());
+            order.setAddressId(null);
+            order.setContactName(customer.getNickname());
+            order.setContactPhone(customer.getPhone());
+            order.setAddressText("上海市测试区示例路 " + (100 + i) + " 号（虚构地址）");
+            order.setItemNameSnapshot(item.getName());
+            order.setUnitPriceFen(item.getPriceFen());
+            order.setQuantity(quantity);
+            order.setTotalAmountFen((long) item.getPriceFen() * quantity);
+            order.setStatus(status);
+            order.setServiceStartAt(serviceStart);
+            order.setServiceEndAt(item.getDurationMinutes() == null
+                    ? null
+                    : serviceStart.plusMinutes(item.getDurationMinutes()));
+            order.setRemark("开发环境种子数据");
+            applyStatusTimeline(order, status, serviceStart, now);
+
+            orderRepository.save(order);
+            created++;
+        }
+
+        log.info("[DataSeeder] 订单就绪：目标 {} 条（本次新增 {}），覆盖状态 {}",
+                ORDER_COUNT, created, ORDER_STATUSES);
+        return created;
+    }
+
+    /** 按状态补齐时间线字段，让 5 种状态的数据都自洽。 */
+    private void applyStatusTimeline(ServiceOrder order, OrderStatus status,
+                                     LocalDateTime serviceStart, LocalDateTime now) {
+        switch (status) {
+            case CONFIRMED -> {
+                order.setStaffId(null);
+                order.setAcceptedAt(serviceStart.minusDays(1));
+            }
+            case COMPLETED -> {
+                order.setAcceptedAt(serviceStart.minusDays(2));
+                order.setCompletedAt(serviceStart.plusHours(3));
+            }
+            case CANCELLED -> {
+                order.setCancelledAt(now.minusDays(1));
+                order.setCancelledBy(OperatorType.USER);
+                order.setCancelReason("客户行程变更（种子数据）");
+                order.setCancelFeeFen(0);
+            }
+            case REJECTED -> {
+                order.setCancelledAt(now.minusDays(1));
+                order.setCancelledBy(OperatorType.STAFF);
+                order.setCancelReason("服务人员当日已排满（种子数据）");
+            }
+            case PENDING_CONFIRM -> {
+                // 待确认：无接单/取消时间
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 种子数据定义（10 个分类 × 5 个项目）
+    // ------------------------------------------------------------------
+
+    private static ItemSeed item(String name, String summary, int priceFen, String unit, int durationMinutes) {
+        return new ItemSeed(name, summary, priceFen, unit, durationMinutes);
+    }
+
+    private record CategorySeed(String name, int sortOrder, List<ItemSeed> items) {
+    }
+
+    private record ItemSeed(String name, String summary, int priceFen, String unit, int durationMinutes) {
+    }
+
+    private static final List<CategorySeed> CATEGORY_SEEDS = List.of(
+            new CategorySeed("日常保洁", 1, List.of(
+                    item("标准保洁 2 小时", "两小时标准保洁，适合日常维护", 12900, "次", 120),
+                    item("标准保洁 4 小时", "四小时标准保洁，适合三居室", 23900, "次", 240),
+                    item("玻璃门窗清洁", "内外玻璃与窗框除尘除渍", 8900, "次", 90),
+                    item("厨房油污清洁", "灶台、油烟罩、瓷砖重油清理", 15900, "次", 120),
+                    item("卫生间深度除垢", "洁具除垢、缝隙刷洗、消毒", 13900, "次", 90))),
+            new CategorySeed("深度保洁", 2, List.of(
+                    item("全屋深度保洁", "全屋无死角深度清洁", 39900, "次", 240),
+                    item("沙发地毯清洗", "抽洗机清洗，去渍除菌", 25900, "件", 120),
+                    item("床垫除螨护理", "高温除螨与深层吸尘", 19900, "件", 90),
+                    item("窗帘拆洗安装", "拆装、清洗、熨烫、复位", 15900, "件", 60),
+                    item("家电表面除尘", "家电外壳与摆件表面清洁", 9900, "次", 60))),
+            new CategorySeed("开荒保洁", 3, List.of(
+                    item("新房开荒保洁", "装修后全屋开荒，含铲胶除漆", 69900, "次", 480),
+                    item("装修后除甲醛", "药剂治理与复检", 59900, "次", 180),
+                    item("水泥残渣清理", "地面墙面残留建材清理", 45900, "次", 240),
+                    item("玻璃胶痕清除", "窗框与玻璃胶渍清除", 29900, "次", 120),
+                    item("地面抛光打蜡", "石材/地砖抛光与养护", 35900, "平方米", 180))),
+            new CategorySeed("家电清洗", 4, List.of(
+                    item("空调挂机清洗", "滤网、蒸发器深度清洗", 12900, "次", 60),
+                    item("空调柜机清洗", "柜机拆洗与消毒", 18900, "次", 90),
+                    item("洗衣机筒清洁", "内筒拆洗与除菌", 10900, "次", 60),
+                    item("油烟机清洗", "风轮、油杯、外壳清洗", 13900, "次", 90),
+                    item("冰箱除味清洁", "内胆清洁与除味", 9900, "次", 60))),
+            new CategorySeed("家电维修", 5, List.of(
+                    item("空调不制冷检修", "检漏、加氟、电路排查", 15900, "次", 60),
+                    item("洗衣机不排水检修", "排水泵与管路疏通更换", 13900, "次", 60),
+                    item("冰箱不制冷检修", "压缩机与温控排查", 19900, "次", 90),
+                    item("热水器打不着火检修", "点火系统与气路排查", 12900, "次", 60),
+                    item("燃气灶打火故障检修", "点火针与阀体维修", 9900, "次", 45))),
+            new CategorySeed("管道疏通", 6, List.of(
+                    item("厨房下水疏通", "油垢堵塞疏通", 12900, "次", 60),
+                    item("卫生间地漏疏通", "毛发堵塞疏通", 10900, "次", 45),
+                    item("马桶堵塞疏通", "硬物/纸巾堵塞处理", 15900, "次", 60),
+                    item("管道高压清洗", "高压水车清洗主管道", 25900, "次", 90),
+                    item("化粪池清理", "抽运与现场清理", 39900, "次", 120))),
+            new CategorySeed("母婴护理", 7, List.of(
+                    item("月嫂上门 24 小时", "新生儿与产妇全天照护", 99900, "天", 1440),
+                    item("育儿嫂上门", "婴幼儿日常照护与辅食", 69900, "天", 1440),
+                    item("产后康复护理", "形体恢复与按摩护理", 29900, "次", 90),
+                    item("婴儿抚触按摩", "专业抚触与被动操", 12900, "次", 45),
+                    item("母婴房消毒", "房间净化与物品消毒", 19900, "次", 60))),
+            new CategorySeed("养老陪护", 8, List.of(
+                    item("老人日常陪护", "起居照料与陪伴", 39900, "天", 480),
+                    item("失能老人护理", "翻身、喂食、清洁照护", 59900, "天", 720),
+                    item("医院陪诊", "挂号取药与全程陪同", 19900, "次", 240),
+                    item("居家康复训练", "康复师上门指导训练", 25900, "次", 60),
+                    item("助浴服务", "上门助浴与安全看护", 29900, "次", 90))),
+            new CategorySeed("烹饪保姆", 9, List.of(
+                    item("家常菜烹饪", "四菜一汤，含采买", 12900, "次", 120),
+                    item("月子餐制作", "三餐三点营养搭配", 19900, "天", 180),
+                    item("老人营养餐", "低盐低脂软食制作", 14900, "次", 120),
+                    item("一周膳食规划", "营养方案与食谱定制", 9900, "次", 60),
+                    item("年节宴客备餐", "多人宴客菜单设计与制作", 39900, "次", 240))),
+            new CategorySeed("搬家搬运", 10, List.of(
+                    item("小件搬家", "面包车一车次，含搬运", 29900, "次", 120),
+                    item("整屋搬家", "三居室整屋打包搬运", 89900, "次", 300),
+                    item("家具拆装", "床、柜、桌拆装复位", 15900, "件", 60),
+                    item("钢琴搬运", "专业抬运与固定", 49900, "次", 120),
+                    item("仓库临时寄存", "按月寄存，含进出库", 19900, "月", 0))));
+}

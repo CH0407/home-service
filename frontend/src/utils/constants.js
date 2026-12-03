@@ -1,0 +1,104 @@
+/**
+ * 与旧版 Thymeleaf 页面保持一致的下拉选项与状态文案。
+ * 注意：新后端 /api/v1 使用英文状态码（见 docs/03-数据库.md），
+ * 这里只负责「英文码 → 中文文案」的展示映射，不要用中文码回写接口。
+ */
+
+/** 角色 */
+export const ROLES = {
+  USER: '客户',
+  STAFF: '认证服务人员',
+  ADMIN: '管理员',
+  SUPER_ADMIN: '超级管理员',
+}
+
+/** 服务人员状态（旧页面：空闲/已预订/已成交/待审核/已驳回） */
+export const STAFF_STATUS = {
+  PENDING_REVIEW: { text: '待审核', type: 'info' },
+  REJECTED: { text: '已驳回', type: 'danger' },
+  IDLE: { text: '空闲', type: 'success' },
+  BOOKED: { text: '已预订', type: 'warning' },
+  SERVED: { text: '已成交', type: 'primary' },
+}
+
+/** 订单状态（旧页面：待服务/服务中/已完成/已取消，新版增加待确认/已拒绝） */
+export const ORDER_STATUS = {
+  PENDING_CONFIRM: { text: '待确认', type: 'warning' },
+  CONFIRMED: { text: '已确认', type: 'primary' },
+  COMPLETED: { text: '已完成', type: 'success' },
+  CANCELLED: { text: '已取消', type: 'info' },
+  REJECTED: { text: '已拒绝', type: 'danger' },
+}
+
+/** 入驻申请状态（旧页面：待审核/已通过/已驳回） */
+export const APPLICATION_STATUS = {
+  PENDING: { text: '待审核', type: 'warning' },
+  APPROVED: { text: '已通过', type: 'success' },
+  REJECTED: { text: '已驳回', type: 'danger' },
+}
+
+/** 预约单状态（旧页面硬编码：待确认/已确认/已完成/已取消） */
+export const APPOINTMENT_STATUS = {
+  PENDING_CONFIRM: { text: '待确认', type: 'warning' },
+  CONFIRMED: { text: '已确认', type: 'primary' },
+  COMPLETED: { text: '已完成', type: 'success' },
+  CANCELLED: { text: '已取消', type: 'info' },
+}
+
+/** 服务项目状态 */
+export const ITEM_STATUS = {
+  ON_SALE: { text: '上架', type: 'success' },
+  OFF_SHELF: { text: '下架', type: 'info' },
+}
+
+/** 支付状态 */
+export const PAYMENT_STATUS = {
+  PENDING: { text: '待支付', type: 'warning' },
+  SUCCESS: { text: '支付成功', type: 'success' },
+  FAILED: { text: '支付失败', type: 'danger' },
+  CLOSED: { text: '已关闭', type: 'info' },
+}
+
+/** 服务类型（旧页面 StaffApplicationService.SERVICE_TYPES） */
+export const SERVICE_TYPES = [
+  '保洁清洗',
+  '家电维修',
+  '母婴护理',
+  '老人陪护',
+  '烹饪保姆',
+  '搬家搬运',
+  '其他',
+]
+
+/** 服务项目分类（旧 order/item 表单硬编码） */
+export const ITEM_CATEGORIES = [
+  '保洁清洗',
+  '开荒保洁',
+  '家电维修',
+  '母婴护理',
+  '老人陪护',
+  '烹饪保姆',
+  '搬家搬运',
+  '其他',
+]
+
+/** 计价单位（旧页面硬编码） */
+export const UNITS = ['次', '小时', '天', '月', '件', '平方米']
+
+/** 性别（旧页面 GENDERS） */
+export const GENDERS = ['女', '男']
+
+/** 预约时间段（旧页面硬编码） */
+export const TIME_SLOTS = ['上午（08:00-12:00）', '下午（12:00-18:00）', '晚上（18:00-21:00）']
+
+/** 分页：旧页面统一 PAGE_SIZE = 10 */
+export const PAGE_SIZE = 10
+
+/** 分类 → 首页服务卡片图（旧 index.html 的三元映射，改为显式映射函数） */
+export function categoryImage(category) {
+  const map = {
+    保洁清洗: 'images/services/cleaning.jpg',
+    家电维修: 'images/services/appliance.jpg',
+  }
+  return map[category] || 'images/services/default.jpg'
+}

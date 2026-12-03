@@ -21,4 +21,21 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    // element-plus 目前按全量引入，其 vendor chunk 体积偏大，阈值相应放宽
+    chunkSizeWarningLimit: 900,
+    // 依赖体积较大，单独拆包，避免主包超过 500 kB 告警
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (id.includes('element-plus') || id.includes('@element-plus')) return 'vendor-element'
+          if (id.includes('vue-router') || id.includes('pinia') || id.includes('/vue/') || id.includes('@vue')) {
+            return 'vendor-vue'
+          }
+          return 'vendor'
+        },
+      },
+    },
+  },
 })

@@ -1,6 +1,7 @@
 <script setup>
 import { useRouter } from 'vue-router'
 
+/** 404：对应旧版 error.html 的 404 场景 */
 const router = useRouter()
 </script>
 

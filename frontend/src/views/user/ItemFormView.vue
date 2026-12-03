@@ -1,0 +1,153 @@
+<script setup>
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import PageHeader from '@/components/PageHeader.vue'
+import { createItem, getItem, updateItem } from '@/api/catalog'
+import { ITEM_CATEGORIES, UNITS } from '@/utils/constants'
+import { fenToYuan, yuanToFen } from '@/utils/format'
+
+/** 服务项目表单：对应旧版 item/form.html（新增/编辑同页双模式） */
+const route = useRoute()
+const router = useRouter()
+const formRef = ref()
+const loading = ref(false)
+const saving = ref(false)
+
+const id = computed(() => route.params.id)
+const isEdit = computed(() => Boolean(id.value))
+
+const form = reactive({
+  name: '',
+  category: '',
+  categoryId: null,
+  priceYuan: null,
+  unit: '次',
+  durationMinutes: null,
+  status: 'ON_SALE',
+  description: '',
+})
+
+const rules = {
+  name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
+  category: [{ required: true, message: '请选择分类', trigger: 'change' }],
+  priceYuan: [{ required: true, message: '请输入单价', trigger: 'blur' }],
+  unit: [{ required: true, message: '请选择计价单位', trigger: 'change' }],
+}
+
+async function load() {
+  if (!isEdit.value) return
+  loading.value = true
+  try {
+    const data = await getItem(id.value)
+    Object.assign(form, {
+      name: data.name,
+      category: data.category,
+      categoryId: data.categoryId,
+      priceYuan: Number(fenToYuan(data.priceFen, { withSymbol: false })),
+      unit: data.unit,
+      durationMinutes: data.durationMinutes,
+      status: data.status,
+      description: data.description,
+    })
+  } catch {
+    ElMessage.error('加载项目失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function submit() {
+  const valid = await formRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  const payload = {
+    name: form.name.trim(),
+    category: form.category,
+    categoryId: form.categoryId,
+    priceFen: yuanToFen(form.priceYuan),
+    unit: form.unit,
+    durationMinutes: form.durationMinutes || null,
+    status: form.status,
+    description: form.description,
+  }
+
+  saving.value = true
+  try {
+    if (isEdit.value) await updateItem(id.value, payload)
+    else await createItem(payload)
+    ElMessage.success('保存成功')
+    router.push('/items')
+  } catch {
+    // 错误已提示
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div v-loading="loading">
+    <PageHeader :title="isEdit ? '编辑服务项目' : '新增服务项目'" description="价格以元输入，提交时换算为分">
+      <template #actions>
+        <el-button @click="router.push('/items')">返回列表</el-button>
+      </template>
+    </PageHeader>
+
+    <el-card shadow="never" class="card">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="form">
+        <el-form-item label="项目名称" prop="name">
+          <el-input v-model="form.name" maxlength="100" show-word-limit />
+        </el-form-item>
+        <el-form-item label="分类" prop="category">
+          <el-select v-model="form.category" placeholder="请选择分类">
+            <el-option v-for="c in ITEM_CATEGORIES" :key="c" :label="c" :value="c" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="单价（元）" prop="priceYuan">
+          <el-input-number v-model="form.priceYuan" :min="0" :precision="2" :step="10" />
+        </el-form-item>
+        <el-form-item label="计价单位" prop="unit">
+          <el-select v-model="form.unit">
+            <el-option v-for="u in UNITS" :key="u" :label="u" :value="u" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="服务时长">
+          <el-input-number v-model="form.durationMinutes" :min="0" :step="30" /> <span class="muted">分钟</span>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-radio-group v-model="form.status">
+            <el-radio value="ON_SALE">上架</el-radio>
+            <el-radio value="OFF_SHELF">下架</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="项目说明">
+          <el-input v-model="form.description" type="textarea" :rows="4" maxlength="2000" show-word-limit />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+          <el-button @click="router.push('/items')">取消</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+  </div>
+</template>
+
+<style scoped>
+.card {
+  border-radius: 14px;
+  border: 1px solid #e5e7eb;
+}
+
+.form {
+  max-width: 640px;
+}
+
+.muted {
+  margin-left: 6px;
+  color: var(--hs-text-muted);
+  font-size: 12px;
+}
+</style>

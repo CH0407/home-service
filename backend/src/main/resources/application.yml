@@ -8,6 +8,21 @@ spring:
     # 默认使用 standalone：不连接数据库，保证 /api/health 可直接启动
     default: standalone
 
+  # 表结构完全由 Flyway 管理：JPA 只做校验，不做任何 DDL
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+
 app:
   jwt:
     # 仅占位，实际值从环境变量注入，禁止提交真实密钥

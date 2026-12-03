@@ -12,9 +12,27 @@ const request = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+// 开发演示：只接管 /v1/** 业务接口，/health 等基础接口仍走真实后端（VITE_USE_MOCK=true 时生效）
+if (import.meta.env.VITE_USE_MOCK === 'true') {
+  let mockAdapter = null
+  const realAdapter = axios.getAdapter(axios.defaults.adapter)
+
+  request.defaults.adapter = async (config) => {
+    if (!String(config.url || '').startsWith('/v1')) {
+      return realAdapter(config)
+    }
+    if (!mockAdapter) {
+      const { createMockAdapter } = await import('@/mock')
+      mockAdapter = createMockAdapter()
+    }
+    return mockAdapter(config)
+  }
+}
+
 request.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token')
+    // 与 stores/auth.js 的 TOKEN_KEY 保持一致
+    const token = localStorage.getItem('hs.token')
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }

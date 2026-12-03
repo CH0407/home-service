@@ -1,5 +1,6 @@
-# 开发环境：第 3 课暂未建库，这里只预留 MySQL 8 配置，默认不激活。
-# 激活方式：--spring.profiles.active=dev
+# 开发环境：连接 MySQL 8，表结构由 Flyway 全量管理（db/migration/V1__init.sql），默认不激活。
+# 激活方式：--spring.profiles.active=dev（或环境变量 SPRING_PROFILES_ACTIVE=dev）
+# 注意：目标库必须是空库（或已由 Flyway 管过的库）；若库中已有手工建的表，Flyway 会拒绝启动，请先清理或换库。
 spring:
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${MYSQL_DATABASE:home_service}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
@@ -14,4 +15,6 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-    baseline-on-migrate: true
+    # 关闭基线：表结构完全由 V1 起管理，避免在已有手工表的库上“假装”已迁移
+    baseline-on-migrate: false
+    validate-on-migrate: true
