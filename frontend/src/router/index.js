@@ -73,6 +73,18 @@ const routes = [
         meta: { title: '订单管理', requiresAuth: true, userOnly: true },
       },
       {
+        path: 'my-items',
+        name: 'my-items',
+        component: () => import('@/views/user/MyItemsView.vue'),
+        meta: { title: '我的服务项目', requiresAuth: true, userOnly: true, roles: ['STAFF'] },
+      },
+      {
+        path: 'my-credit',
+        name: 'my-credit',
+        component: () => import('@/views/user/MyCreditView.vue'),
+        meta: { title: '我的信用', requiresAuth: true, userOnly: true, roles: ['STAFF'] },
+      },
+      {
         path: 'orders/new',
         name: 'order-create',
         component: () => import('@/views/user/OrderFormView.vue'),
@@ -159,6 +171,12 @@ const routes = [
         meta: { title: '权限配置', roles: ['SUPER_ADMIN'] },
       },
       {
+        path: 'ranking-config',
+        name: 'admin-ranking-config',
+        component: () => import('@/views/admin/AdminRankingConfigView.vue'),
+        meta: { title: '排名配置', roles: ['SUPER_ADMIN'] },
+      },
+      {
         path: 'applications',
         name: 'admin-applications',
         component: () => import('@/views/admin/AdminApplicationsView.vue'),
@@ -181,6 +199,12 @@ const routes = [
         name: 'admin-statistics',
         component: () => import('@/views/user/StatisticsView.vue'),
         meta: { title: '数据统计' },
+      },
+      {
+        path: 'item-reviews',
+        name: 'admin-item-reviews',
+        component: () => import('@/views/admin/AdminItemReviewsView.vue'),
+        meta: { title: '服务项目审核', roles: ['ADMIN', 'SUPER_ADMIN'] },
       },
       {
         path: 'items',

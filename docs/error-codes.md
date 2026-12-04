@@ -63,6 +63,11 @@
 | `130001` | 404 | 预约不存在 | 预约 ID 不存在或不属于当前用户 | appointment | active |
 | `140001` | 409 | 该订单已评价 | 一单一评，重复提交或唯一索引冲突 | evaluation | active |
 | `140002` | 409 | 订单未完成，不可评价 | 仅已完成订单可评价 | evaluation | active |
+| `140003` | 409 | 该评价已举报 | 同一评价同一举报人重复提交 | evaluation | active |
+| `140004` | 404 | 评价不存在 | 被举报评价 ID 不存在 | evaluation | active |
+| `140005` | 409 | 举报已处理或处理结果不合法 | 仅允许 PENDING 且结果只能是 VALID/INVALID | evaluation | active |
+| `140006` | 403 | 只能举报与本人相关的评价 | 举报人不是被评价服务人员 | evaluation | active |
+| `140007` | 404 | 举报不存在 | 举报 ID 不存在 | evaluation | active |
 | `150001` | 409 | 支付金额与订单金额不一致 | 回调金额校验 | payment | active |
 | `150002` | 409 | 该订单已支付成功 | 同一订单最多一笔成功支付 | payment | active |
 | `150003` | 404 | 支付单不存在 | 支付单 ID/单号不存在 | payment | active |

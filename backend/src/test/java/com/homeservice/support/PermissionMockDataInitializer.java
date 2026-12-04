@@ -3,6 +3,7 @@ package com.homeservice.support;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
@@ -11,6 +12,7 @@ import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
 import com.homeservice.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +37,7 @@ public class PermissionMockDataInitializer {
     private static final LocalDateTime FUTURE = LocalDateTime.now().plusDays(3).withNano(0);
 
     private final SysUserRepository userRepository;
+    private final SysPermissionRepository permissionRepository;
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceItemRepository itemRepository;
     private final ServiceOrderRepository orderRepository;
@@ -51,6 +54,9 @@ public class PermissionMockDataInitializer {
         SysUser userA = createUser("137" + suffix, "用户A", UserRole.USER);
         SysUser userB = createUser("138" + suffix, "用户B", UserRole.USER);
         SysUser admin = createUser("139" + suffix, "管理员", UserRole.ADMIN);
+        SysUser staff = createUser("136" + suffix, "服务人员", UserRole.STAFF);
+        SysUser superAdmin = createUser("135" + suffix, "超级管理员", UserRole.SUPER_ADMIN);
+        ensurePermission("ranking:config", "修改排名权重", "CONFIG", "操作");
 
         ServiceCategory category = new ServiceCategory();
         category.setName("集成测试分类-" + suffix);
@@ -85,9 +91,11 @@ public class PermissionMockDataInitializer {
         orderOfB = orderRepository.save(orderOfB);
 
         return new Fixtures(
-                userA, userB, admin, item, orderOfB,
+                userA, userB, admin, staff, superAdmin, item, orderOfB,
                 jwtService.issue(userA.getId(), userA.getPhone(), UserRole.USER).token(),
-                jwtService.issue(admin.getId(), admin.getPhone(), UserRole.ADMIN).token());
+                jwtService.issue(admin.getId(), admin.getPhone(), UserRole.ADMIN).token(),
+                jwtService.issue(staff.getId(), staff.getPhone(), UserRole.STAFF).token(),
+                jwtService.issue(superAdmin.getId(), superAdmin.getPhone(), UserRole.SUPER_ADMIN).token());
     }
 
     private SysUser createUser(String phone, String nickname, UserRole role) {
@@ -101,15 +109,33 @@ public class PermissionMockDataInitializer {
         return userRepository.save(user);
     }
 
-    /** 一组测试夹具：用户 A、用户 B、管理员、服务项目、B 的订单及 A/管理员 Token。 */
+    /** 确保测试所需的权限点存在；已存在则跳过，避免唯一键冲突。 */
+    private void ensurePermission(String code, String name, String module, String type) {
+        if (permissionRepository.findByCode(code).isPresent()) {
+            return;
+        }
+        SysPermission permission = new SysPermission();
+        permission.setCode(code);
+        permission.setName(name);
+        permission.setModule(module);
+        permission.setType(type);
+        permission.setDescription(name);
+        permissionRepository.save(permission);
+    }
+
+    /** 一组测试夹具：用户 A/B、管理员、服务人员、超级管理员、服务项目、B 的订单及对应 Token。 */
     public record Fixtures(
             SysUser userA,
             SysUser userB,
             SysUser admin,
+            SysUser staff,
+            SysUser superAdmin,
             ServiceItem item,
             ServiceOrder orderOfB,
             String tokenA,
-            String tokenAdmin
+            String tokenAdmin,
+            String tokenStaff,
+            String tokenSuperAdmin
     ) {
     }
 }

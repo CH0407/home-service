@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { listItems, listCategories } from '@/api/catalog'
 import { listStaff } from '@/api/staff'
 import { fenToYuan } from '@/utils/format'
-import { categoryImage } from '@/utils/constants'
+import { categoryImage, SCORE_LEVEL } from '@/utils/constants'
 
 /** 公开首页：对应旧版 index.html（Hero / 服务保障 / 平台数据 / 热门服务 / 服务团队 / 四步流程 / CTA） */
 const router = useRouter()
@@ -94,7 +94,15 @@ onMounted(load)
         <el-card v-for="item in topItems" :key="item.id" shadow="hover" class="service-card">
           <img class="service-card__img" :src="categoryImage(item.category || item.categoryName)" :alt="item.name" />
           <div class="service-card__body">
-            <p class="service-card__name">{{ item.name }}</p>
+            <p class="service-card__name">
+              <span>{{ item.name }}</span>
+              <el-tag
+                v-if="item.staffLevel && SCORE_LEVEL[item.staffLevel]"
+                :type="SCORE_LEVEL[item.staffLevel].type"
+                size="small"
+                effect="plain"
+              >{{ SCORE_LEVEL[item.staffLevel].text }}</el-tag>
+            </p>
             <p class="service-card__meta">
               <span>{{ fenToYuan(item.priceFen) }}</span>
               <span class="muted">/ {{ item.unit }}</span>
@@ -273,6 +281,10 @@ onMounted(load)
 .service-card__name {
   margin: 0;
   font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .service-card__meta {

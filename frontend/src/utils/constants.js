@@ -47,8 +47,33 @@ export const APPOINTMENT_STATUS = {
 
 /** 服务项目状态 */
 export const ITEM_STATUS = {
+  DRAFT: { text: '草稿', type: 'info' },
+  PENDING_REVIEW: { text: '待审核', type: 'warning' },
+  REJECTED: { text: '已驳回', type: 'danger' },
   ON_SALE: { text: '上架', type: 'success' },
   OFF_SHELF: { text: '下架', type: 'info' },
+}
+
+/** 服务人员信用等级（对应后端 staff_scores.level） */
+export const SCORE_LEVEL = {
+  EXCELLENT: { text: '优秀', type: 'danger' },
+  GOOD: { text: '良好', type: 'warning' },
+  PASS: { text: '合格', type: 'success' },
+  IMPROVING: { text: '新手', type: 'info' },
+}
+
+/** 支付渠道 */
+export const PAYMENT_CHANNEL = {
+  WECHAT: { text: '微信支付' },
+  ALIPAY: { text: '支付宝' },
+  MOCK: { text: '模拟支付' },
+}
+
+/** 退款状态 */
+export const REFUND_STATUS = {
+  PROCESSING: { text: '处理中', type: 'warning' },
+  SUCCESS: { text: '退款成功', type: 'success' },
+  FAILED: { text: '退款失败', type: 'danger' },
 }
 
 /** 支付状态 */

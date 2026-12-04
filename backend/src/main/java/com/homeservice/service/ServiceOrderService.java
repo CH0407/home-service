@@ -79,6 +79,7 @@ public class ServiceOrderService {
     private final OrderRefundRepository refundRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
+    private final StaffScoreService staffScoreService;
     private final ItemStatusMachine statusMachine;
     private final ServiceOrderStatusMachine orderStatusMachine;
 
@@ -284,6 +285,11 @@ public class ServiceOrderService {
                 operatorType(operator), operator.id(), null);
         notificationService.send(saved.getUserId(), "订单已完成",
                 "订单 " + saved.getOrderNo() + " 已完成，感谢使用。", NotificationType.ORDER);
+        // 订单完成影响成交数与取消率，触发对应服务人员评分重算。
+        if (saved.getStaffId() != null) {
+            staffRepository.findById(saved.getStaffId())
+                    .ifPresent(staff -> staffScoreService.recalculate(staff.getUserId(), "订单完成重算"));
+        }
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
     }
 

@@ -26,6 +26,15 @@ export function listAssignablePermissions() {
     return request.get('/v1/admin/permissions')
 }
 
+/** 排名权重配置：查看管理员/超管，修改仅超管 */
+export function getRankingConfig() {
+    return request.get('/v1/admin/ranking-config')
+}
+
+export function updateRankingWeights(payload) {
+    return request.put('/v1/admin/ranking-config', payload)
+}
+
 /** 订单退款（管理端，旧版无对应页面） */
 export function listRefunds(orderId) {
     return request.get(`/v1/admin/orders/${orderId}/refunds`)

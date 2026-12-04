@@ -50,6 +50,35 @@ public interface ServiceItemRepository extends JpaRepository<ServiceItem, Long> 
                              @Param("keyword") String keyword,
                              Pageable pageable);
 
+    /** 公开项目列表：先取全部匹配项，再按综合排序在内存中计算并分页。 */
+    @Query("""
+            select i from ServiceItem i
+            where i.status = :status
+              and (:categoryId is null or i.categoryId = :categoryId)
+              and (:keyword is null
+                   or lower(i.name) like lower(concat('%', :keyword, '%'))
+                   or lower(i.summary) like lower(concat('%', :keyword, '%')))
+            """)
+    List<ServiceItem> searchList(@Param("status") ServiceItemStatus status,
+                                 @Param("categoryId") Long categoryId,
+                                 @Param("keyword") String keyword);
+
+    /** 服务人员查看自己创建的服务项目（含草稿与审核状态）。 */
+    @Query("""
+            select i from ServiceItem i
+            where i.ownerStaffId = :ownerStaffId
+              and (:status is null or i.status = :status)
+              and (:categoryId is null or i.categoryId = :categoryId)
+              and (:keyword is null
+                   or lower(i.name) like lower(concat('%', :keyword, '%'))
+                   or lower(i.summary) like lower(concat('%', :keyword, '%')))
+            """)
+    Page<ServiceItem> searchByOwner(@Param("ownerStaffId") Long ownerStaffId,
+                                    @Param("status") ServiceItemStatus status,
+                                    @Param("categoryId") Long categoryId,
+                                    @Param("keyword") String keyword,
+                                    Pageable pageable);
+
     @Query("""
             select i.categoryId as categoryId, count(i) as total
             from ServiceItem i

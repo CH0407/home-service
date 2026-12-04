@@ -3,6 +3,8 @@ package com.homeservice.config;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.Staff;
+import com.homeservice.entity.StaffProfile;
 import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.SysUserPermission;
@@ -15,6 +17,8 @@ import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.StaffProfileRepository;
+import com.homeservice.repository.StaffRepository;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
@@ -93,6 +97,8 @@ public class DataSeeder implements CommandLineRunner {
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceItemRepository itemRepository;
     private final ServiceOrderRepository orderRepository;
+    private final StaffRepository staffRepository;
+    private final StaffProfileRepository staffProfileRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -106,10 +112,11 @@ public class DataSeeder implements CommandLineRunner {
         List<ServiceCategory> categories = seedCategories();
         List<ServiceItem> items = seedItems(categories);
         int createdOrders = seedOrders(accounts.customers(), items);
+        int createdProfiles = seedStaffProfiles(accounts.customers());
 
-        log.info("[DataSeeder] 初始化结束：权限点 {} 个、admin01 授权就绪；本次新增订单 {} 条；"
+        log.info("[DataSeeder] 初始化结束：权限点 {} 个、admin01 授权就绪；本次新增订单 {} 条、认证档案 {} 条；"
                         + "重复启动时已存在的数据会自动跳过",
-                permissions.size(), createdOrders);
+                permissions.size(), createdOrders, createdProfiles);
     }
 
     // ------------------------------------------------------------------
@@ -228,7 +235,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     /**
-     * 给 admin01 逐项授予运营管理权限（docs/04-权限.md 第二节 2.3 的 14 项），授权人为 root01。
+     * 给 admin01 逐项授予运营管理权限（docs/04-权限.md 第二节 2.3 的 15 项），授权人为 root01。
      *
      * <p>超级管理员按角色拥有全部权限（交易类除外），不写 {@code sys_user_permission}；
      * 用户与服务人员不写授权表。</p>
@@ -391,6 +398,31 @@ public class DataSeeder implements CommandLineRunner {
         return created;
     }
 
+    /**
+     * 为种子客户中已建立服务人员档案的账号补齐认证档案。
+     * 只新增缺失记录，已存在则跳过，不覆盖已有认证结果。
+     */
+    private int seedStaffProfiles(List<SysUser> customers) {
+        int created = 0;
+        for (SysUser customer : customers) {
+            if (staffProfileRepository.existsByUserId(customer.getId())) {
+                continue;
+            }
+            Staff staff = staffRepository.findByUserId(customer.getId()).orElse(null);
+            if (staff == null) {
+                continue;
+            }
+            StaffProfile profile = new StaffProfile();
+            profile.setUserId(customer.getId());
+            profile.setIdentityVerified(Boolean.TRUE);
+            profile.setQualificationVerified(Boolean.TRUE);
+            staffProfileRepository.save(profile);
+            created++;
+        }
+        log.info("[DataSeeder] 服务人员认证档案就绪：本次新增 {} 条，已存在记录自动跳过", created);
+        return created;
+    }
+
     /** 按状态补齐时间线字段，让 5 种状态的数据都自洽。 */
     private void applyStatusTimeline(ServiceOrder order, OrderStatus status,
                                      LocalDateTime serviceStart, LocalDateTime now) {
@@ -445,7 +477,7 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     /**
-     * 管理员（ADMIN）授权清单，对应 docs/04-权限.md 第二节 2.3 的 14 项运营权限。
+     * 管理员（ADMIN）授权清单，对应 docs/04-权限.md 第二节 2.3 的 15 项运营权限。
      * 交易类权限（下单、支付、改约、取消本人订单等）永不授予管理员与超级管理员。
      */
     private static final List<String> ADMIN_PERMISSION_CODES = List.of(
@@ -462,9 +494,10 @@ public class DataSeeder implements CommandLineRunner {
             "order:cancel_any",
             "order:complete_any",
             "refund:create",
-            "refund:view");
+            "refund:view",
+            "evaluation:report_handle");
 
-    /** 权限字典，与 docs/04-权限.md 第一节的 36 个权限点逐条一致。 */
+    /** 权限字典，与 docs/04-权限.md 第一节的 39 个权限点逐条一致。 */
     private static final List<PermissionSeed> PERMISSION_SEEDS = List.of(
             perm("auth:register", "注册账号", "操作", "匿名注册普通用户账号，只能创建 USER"),
             perm("auth:login", "登录换取 Token", "操作", "匿名校验凭证并签发 Token"),
@@ -487,6 +520,8 @@ public class DataSeeder implements CommandLineRunner {
             perm("order:confirm_own", "服务人员确认接单", "操作", "被指派服务人员确认接单"),
             perm("order:reject_assigned", "服务人员拒绝订单", "操作", "被指派服务人员拒绝订单，理由必填"),
             perm("order:complete_own", "确认服务完成", "操作", "订单客户或被指派人员确认完成"),
+            perm("evaluation:report", "举报评价", "操作", "被评价服务人员对恶意或虚假评价发起举报"),
+            perm("evaluation:report_handle", "处理评价举报", "操作", "管理员标记评价举报成立或不成立"),
             perm("staff_application:view", "查看入驻申请", "菜单", "分页与详情查看入驻申请及资质"),
             perm("staff_application:review", "审核入驻申请", "操作", "通过、驳回及批量审核入驻申请"),
             perm("item:create", "新增服务项目", "操作", "新增服务项目，默认上架"),
@@ -501,6 +536,7 @@ public class DataSeeder implements CommandLineRunner {
             perm("order:complete_any", "管理员确认完成", "操作", "管理员确认订单服务完成"),
             perm("refund:create", "发起退款", "操作", "对订单发起退款并生成退款单"),
             perm("refund:view", "查询退款记录", "菜单", "查询订单退款状态与结果"),
+            perm("ranking:config", "修改排名权重", "操作", "调整服务人员五维度排名权重并触发全量重算"),
             perm("audit:view", "查看审计日志", "菜单", "分页与详情查看审计日志，只读"));
 
     private static final List<CategorySeed> CATEGORY_SEEDS = List.of(

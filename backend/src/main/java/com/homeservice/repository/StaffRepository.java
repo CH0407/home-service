@@ -21,6 +21,8 @@ public interface StaffRepository extends JpaRepository<Staff, Long> {
 
     boolean existsByUserId(Long userId);
 
+    List<Staff> findByUserIdIn(Collection<Long> userIds);
+
     List<Staff> findByStatus(StaffStatus status);
 
     /** 评价聚合后刷新人员评分缓存。 */

@@ -6,7 +6,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
 import { listItems, listAdminItems, deleteItem, updateItemStatus } from '@/api/catalog'
-import { ITEM_CATEGORIES, ITEM_STATUS, UNITS } from '@/utils/constants'
+import { ITEM_CATEGORIES, ITEM_STATUS, SCORE_LEVEL, UNITS } from '@/utils/constants'
 import { fenToYuan } from '@/utils/format'
 
 /** 服务项目列表：对应旧版 item/list.html（筛选 + 分页 + 行内上下架/删除） */
@@ -18,6 +18,7 @@ const { rows, total, loading, query, load, search, reset, changePage } = useList
   keyword: '',
   category: '',
   status: '',
+  sort: 'comprehensive',
 })
 
 async function toggleStatus(row) {
@@ -58,10 +59,16 @@ onMounted(load)
             <el-option v-for="c in ITEM_CATEGORIES" :key="c" :label="c" :value="c" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="!isAdmin" label="排序">
+          <el-select v-model="query.sort" style="width: 150px" @change="search">
+            <el-option label="综合排序" value="comprehensive" />
+            <el-option label="最新发布" value="latest" />
+            <el-option label="价格从低到高" value="price_asc" />
+          </el-select>
+        </el-form-item>
         <el-form-item v-if="isAdmin" label="状态">
-          <el-select v-model="query.status" placeholder="全部" clearable style="width: 120px">
-            <el-option label="上架" value="ON_SALE" />
-            <el-option label="下架" value="OFF_SHELF" />
+          <el-select v-model="query.status" placeholder="全部" clearable style="width: 130px">
+            <el-option v-for="(v, k) in ITEM_STATUS" :key="k" :label="v.text" :value="k" />
           </el-select>
         </el-form-item>
         <el-form-item>
@@ -79,6 +86,17 @@ onMounted(load)
           </template>
         </el-table-column>
         <el-table-column prop="durationMinutes" label="时长(分钟)" width="110" />
+        <el-table-column v-if="!isAdmin" label="人员等级" width="100">
+          <template #default="{ row }">
+            <el-tag
+              v-if="row.staffLevel && SCORE_LEVEL[row.staffLevel]"
+              :type="SCORE_LEVEL[row.staffLevel].type"
+              size="small"
+              effect="plain"
+            >{{ SCORE_LEVEL[row.staffLevel].text }}</el-tag>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }"><StatusTag :dict="ITEM_STATUS" :code="row.status" /></template>
         </el-table-column>

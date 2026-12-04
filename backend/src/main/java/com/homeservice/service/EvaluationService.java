@@ -39,6 +39,7 @@ public class EvaluationService {
     private final EvaluationRepository evaluationRepository;
     private final ServiceOrderRepository orderRepository;
     private final StaffRepository staffRepository;
+    private final StaffScoreService staffScoreService;
     private final JsonMapper jsonMapper;
 
     @Transactional(rollbackFor = Exception.class)
@@ -78,6 +79,9 @@ public class EvaluationService {
                 staffRepository.updateRating(evaluation.getStaffId(),
                         BigDecimal.valueOf(average).setScale(2, RoundingMode.HALF_UP));
             }
+            // 评价提交影响评分统计，触发对应服务人员评分重算。
+            staffRepository.findById(evaluation.getStaffId())
+                    .ifPresent(staff -> staffScoreService.recalculate(staff.getUserId(), "评价提交重算"));
         }
         return toResponse(evaluation);
     }

@@ -13,6 +13,7 @@ const menus = computed(() => {
   const items = [
     { path: '/admin', label: '后台首页', exact: true },
     { path: '/admin/orders', label: '订单审核' },
+    { path: '/admin/item-reviews', label: '服务项目审核' },
     { path: '/admin/users', label: '用户管理' },
     { path: '/admin/statistics', label: '数据统计' },
     { path: '/admin/items', label: '服务项目' },
@@ -25,6 +26,7 @@ const menus = computed(() => {
   ]
   if (auth.role === 'SUPER_ADMIN') {
     items.push({ path: '/admin/permissions', label: '权限配置' })
+    items.push({ path: '/admin/ranking-config', label: '排名配置' })
   }
   return items
 })

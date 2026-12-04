@@ -26,9 +26,10 @@ public class ServiceItemController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
-        return ApiResponse.ok(catalogService.listPublicItems(category, categoryId, keyword, page, pageSize));
+        return ApiResponse.ok(catalogService.listPublicItems(category, categoryId, keyword, sort, page, pageSize));
     }
 
     @GetMapping("/service-items/{id}")

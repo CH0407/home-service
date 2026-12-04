@@ -91,6 +91,16 @@ public class ItemWorkflowService {
         return ItemResponse.from(itemRepository.save(item), categoryName(item.getCategoryId()));
     }
 
+    /** 服务人员查看自己创建的项目，最新的在前。 */
+    public PageResult<ItemResponse> listMine(AuthUser operator, ServiceItemStatus status, String category,
+                                             Long categoryId, String keyword, Integer page, Integer pageSize) {
+        Staff staff = requireStaff(operator);
+        Pageable pageable = PageSupport.of(page, pageSize, Sort.by(Sort.Direction.DESC, "id"));
+        Page<ServiceItem> items = itemRepository.searchByOwner(staff.getId(), status,
+                resolveCategoryId(category, categoryId), blankToNull(keyword), pageable);
+        return toPageResult(items);
+    }
+
     /** 管理员待审核列表，按提交时间从早到晚排队。 */
     public PageResult<ItemResponse> listPending(String category, Long categoryId, String keyword,
                                                 Integer page, Integer pageSize) {

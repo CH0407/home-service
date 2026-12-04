@@ -39,6 +39,11 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
 
     long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
 
+    /** 某服务人员的已完成订单，按完成时间升序，用于「同一客户最早 3 单」防刷统计。 */
+    List<ServiceOrder> findByStaffIdAndStatusOrderByCompletedAtAscIdAsc(Long staffId, OrderStatus status);
+
+    long countByStaffIdAndStatus(Long staffId, OrderStatus status);
+
     boolean existsByStaffIdAndStatusAndIdNot(Long staffId, OrderStatus status, Long id);
 
     boolean existsByStaffIdAndStatus(Long staffId, OrderStatus status);

@@ -8,26 +8,30 @@ const auth = useAuthStore()
 const notifications = useNotificationStore()
 const unread = computed(() => notifications.unreadCount)
 
-const groups = [
-  {
-    title: '概览',
-    items: [{ path: '/dashboard', label: '工作台' }],
-  },
-  {
-    title: '业务',
-    items: [
-      { path: '/orders', label: '订单管理' },
-      { path: '/appointments', label: '预约管理' },
-    ],
-  },
-  {
-    title: '账号',
-    items: [
-      { path: '/my-application', label: '我的入驻申请' },
-      { path: '/notifications', label: '消息通知', badge: true },
-    ],
-  },
-]
+const groups = computed(() => {
+  const business = [
+    { path: '/orders', label: '订单管理' },
+    { path: '/appointments', label: '预约管理' },
+  ]
+  if (auth.role === 'STAFF') {
+    business.unshift({ path: '/my-items', label: '我的服务项目' })
+    business.push({ path: '/my-credit', label: '我的信用' })
+  }
+  return [
+    {
+      title: '概览',
+      items: [{ path: '/dashboard', label: '工作台' }],
+    },
+    { title: '业务', items: business },
+    {
+      title: '账号',
+      items: [
+        { path: '/my-application', label: '我的入驻申请' },
+        { path: '/notifications', label: '消息通知', badge: true },
+      ],
+    },
+  ]
+})
 
 function logout() {
   auth.logout()

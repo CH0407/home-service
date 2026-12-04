@@ -1,12 +1,19 @@
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
-import { listOrders, confirmOrder, cancelOrder, completeOrder, deleteOrder } from '@/api/orders'
-import { ORDER_STATUS } from '@/utils/constants'
+import {
+  listOrders,
+  confirmOrder,
+  cancelOrder,
+  completeOrder,
+  createPayment,
+  createEvaluation,
+} from '@/api/orders'
+import { ORDER_STATUS, PAYMENT_CHANNEL } from '@/utils/constants'
 import { fenToYuan, formatDateTime } from '@/utils'
 
 /** 订单列表：对应旧版 order/list.html（筛选 + 分页 + 行内改状态/删除） */
@@ -37,11 +44,59 @@ async function complete(row) {
   load()
 }
 
-async function remove(row) {
-  await ElMessageBox.confirm(`确认删除订单 ${row.orderNo}？`, '删除确认', { type: 'warning' })
-  await deleteOrder(row.id)
-  ElMessage.success('已删除')
-  load()
+const payVisible = ref(false)
+const payTarget = ref(null)
+const payChannel = ref('MOCK')
+const paying = ref(false)
+
+function openPay(row) {
+  payTarget.value = row
+  payChannel.value = 'MOCK'
+  payVisible.value = true
+}
+
+async function submitPay() {
+  if (!payTarget.value) return
+  paying.value = true
+  try {
+    const payment = await createPayment(payTarget.value.id, payChannel.value)
+    ElMessage.success(payment?.status === 'SUCCESS' ? '支付成功' : '支付已创建，请等待渠道结果')
+    payVisible.value = false
+    load()
+  } catch {
+    // 错误已由请求拦截器提示
+  } finally {
+    paying.value = false
+  }
+}
+
+const evalVisible = ref(false)
+const evalTarget = ref(null)
+const evaluating = ref(false)
+const evalForm = reactive({ rating: 5, content: '', anonymous: false })
+
+function openEval(row) {
+  evalTarget.value = row
+  Object.assign(evalForm, { rating: 5, content: '', anonymous: false })
+  evalVisible.value = true
+}
+
+async function submitEval() {
+  if (!evalTarget.value) return
+  evaluating.value = true
+  try {
+    await createEvaluation(evalTarget.value.id, {
+      rating: evalForm.rating,
+      content: evalForm.content || null,
+      anonymous: evalForm.anonymous,
+    })
+    ElMessage.success('评价已提交')
+    evalVisible.value = false
+  } catch {
+    // 错误已由请求拦截器提示
+  } finally {
+    evaluating.value = false
+  }
 }
 
 onMounted(load)
@@ -90,11 +145,20 @@ onMounted(load)
         <el-table-column label="状态" width="95">
           <template #default="{ row }"><StatusTag :dict="ORDER_STATUS" :code="row.status" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="230" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/orders/${row.id}/edit`)">编辑</el-button>
+            <el-button
+              v-if="['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
+              link
+              type="primary"
+              @click="router.push(`/orders/${row.id}/edit`)"
+            >
+              改约
+            </el-button>
             <el-button v-if="row.status === 'PENDING_CONFIRM'" link @click="confirm(row)">确认</el-button>
+            <el-button v-if="row.status === 'CONFIRMED'" link @click="openPay(row)">支付</el-button>
             <el-button v-if="row.status === 'CONFIRMED'" link @click="complete(row)">完成</el-button>
+            <el-button v-if="row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
             <el-button
               v-if="['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
               link
@@ -103,7 +167,6 @@ onMounted(load)
             >
               取消
             </el-button>
-            <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -118,6 +181,56 @@ onMounted(load)
         />
       </div>
     </el-card>
+
+    <el-dialog v-model="payVisible" title="订单支付" width="420px">
+      <el-form label-width="80px">
+        <el-form-item label="订单号">
+          <span>{{ payTarget?.orderNo }}</span>
+        </el-form-item>
+        <el-form-item label="应付金额">
+          <span>{{ fenToYuan(payTarget?.totalAmountFen) }}</span>
+        </el-form-item>
+        <el-form-item label="支付渠道">
+          <el-select v-model="payChannel" style="width: 100%">
+            <el-option
+              v-for="(v, k) in PAYMENT_CHANNEL"
+              :key="k"
+              :label="v.text"
+              :value="k"
+            />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="payVisible = false">取消</el-button>
+        <el-button type="primary" :loading="paying" @click="submitPay">确认支付</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="evalVisible" title="服务评价" width="480px">
+      <el-form label-width="80px">
+        <el-form-item label="评分">
+          <el-rate v-model="evalForm.rating" show-score />
+        </el-form-item>
+        <el-form-item label="评价内容">
+          <el-input
+            v-model="evalForm.content"
+            type="textarea"
+            :rows="4"
+            maxlength="500"
+            show-word-limit
+            placeholder="请描述本次服务体验"
+          />
+        </el-form-item>
+        <el-form-item label="匿名评价">
+          <el-switch v-model="evalForm.anonymous" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="evalVisible = false">取消</el-button>
+        <el-button type="primary" :loading="evaluating" @click="submitEval">提交评价</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

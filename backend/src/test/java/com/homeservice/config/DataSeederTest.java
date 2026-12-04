@@ -12,6 +12,8 @@ import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.StaffProfileRepository;
+import com.homeservice.repository.StaffRepository;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
@@ -67,6 +69,11 @@ class DataSeederTest {
         ServiceCategoryRepository categoryRepository = mock(ServiceCategoryRepository.class);
         ServiceItemRepository itemRepository = mock(ServiceItemRepository.class);
         ServiceOrderRepository orderRepository = mock(ServiceOrderRepository.class);
+        StaffRepository staffRepository = mock(StaffRepository.class);
+        StaffProfileRepository staffProfileRepository = mock(StaffProfileRepository.class);
+
+        when(staffRepository.findByUserId(anyLong())).thenReturn(Optional.empty());
+        when(staffProfileRepository.existsByUserId(anyLong())).thenReturn(false);
 
         when(userRepository.existsByUsername(anyString()))
                 .thenAnswer(invocation -> users.containsKey(invocation.getArgument(0)));
@@ -136,17 +143,19 @@ class DataSeederTest {
 
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
         seeder = new DataSeeder(userRepository, permissionRepository, userPermissionRepository,
-                categoryRepository, itemRepository, orderRepository, passwordEncoder);
+                categoryRepository, itemRepository, orderRepository, staffRepository,
+                staffProfileRepository, passwordEncoder);
     }
 
     @Test
-    @DisplayName("权限点 36 个，admin01 授权 14 项且不含交易类权限")
+    @DisplayName("权限点 39 个，admin01 授权 15 项且不含交易类权限")
     void seed_permissionsShouldMatchDocs() {
         seeder.run();
 
-        assertThat(permissions).hasSize(36)
-                .containsKeys("item:update", "refund:create", "audit:view", "staff_application:review");
-        assertThat(grants).hasSize(14);
+        assertThat(permissions).hasSize(39)
+                .containsKeys("item:update", "refund:create", "audit:view", "staff_application:review",
+                        "evaluation:report", "evaluation:report_handle", "ranking:config");
+        assertThat(grants).hasSize(15);
 
         java.util.Set<String> grantedCodes = grants.values().stream()
                 .map(grant -> permissions.values().stream()
@@ -154,7 +163,8 @@ class DataSeederTest {
                         .findFirst().orElseThrow().getCode())
                 .collect(java.util.stream.Collectors.toSet());
         assertThat(grantedCodes)
-                .contains("staff_application:review", "item:update", "order:view_all", "refund:create")
+                .contains("staff_application:review", "item:update", "order:view_all", "refund:create",
+                        "evaluation:report_handle")
                 .doesNotContain("order:create", "order:view_own", "order:cancel_own",
                         "order:reschedule", "payment:create", "payment:view_own");
     }

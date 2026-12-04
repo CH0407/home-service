@@ -3,8 +3,8 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
-import { createItem, getAdminItem, updateItem } from '@/api/catalog'
-import { ITEM_CATEGORIES, UNITS } from '@/utils/constants'
+import { createItem, getAdminItem, updateItem, listCategories } from '@/api/catalog'
+import { UNITS } from '@/utils/constants'
 import { fenToYuan, yuanToFen } from '@/utils/format'
 
 /** 服务项目表单：对应旧版 item/form.html（新增/编辑同页双模式） */
@@ -17,22 +17,31 @@ const saving = ref(false)
 const id = computed(() => route.params.id)
 const isEdit = computed(() => Boolean(id.value))
 
+const categories = ref([])
+
 const form = reactive({
   name: '',
-  category: '',
   categoryId: null,
   priceYuan: null,
   unit: '次',
   durationMinutes: null,
-  status: 'ON_SALE',
   description: '',
 })
 
 const rules = {
   name: [{ required: true, message: '请输入项目名称', trigger: 'blur' }],
-  category: [{ required: true, message: '请选择分类', trigger: 'change' }],
+  categoryId: [{ required: true, message: '请选择分类', trigger: 'change' }],
   priceYuan: [{ required: true, message: '请输入单价', trigger: 'blur' }],
   unit: [{ required: true, message: '请选择计价单位', trigger: 'change' }],
+}
+
+async function loadCategories() {
+  try {
+    const data = await listCategories()
+    categories.value = Array.isArray(data) ? data : (data?.records ?? [])
+  } catch {
+    categories.value = []
+  }
 }
 
 async function load() {
@@ -42,12 +51,10 @@ async function load() {
     const data = await getAdminItem(id.value)
     Object.assign(form, {
       name: data.name,
-      category: data.category,
       categoryId: data.categoryId,
       priceYuan: Number(fenToYuan(data.priceFen, { withSymbol: false })),
       unit: data.unit,
       durationMinutes: data.durationMinutes,
-      status: data.status,
       description: data.description,
     })
   } catch {
@@ -63,12 +70,10 @@ async function submit() {
 
   const payload = {
     name: form.name.trim(),
-    category: form.category,
     categoryId: form.categoryId,
     priceFen: yuanToFen(form.priceYuan),
     unit: form.unit,
     durationMinutes: form.durationMinutes || null,
-    status: form.status,
     description: form.description,
   }
 
@@ -85,7 +90,10 @@ async function submit() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await loadCategories()
+  await load()
+})
 </script>
 
 <template>
@@ -101,9 +109,9 @@ onMounted(load)
         <el-form-item label="项目名称" prop="name">
           <el-input v-model="form.name" maxlength="100" show-word-limit />
         </el-form-item>
-        <el-form-item label="分类" prop="category">
-          <el-select v-model="form.category" placeholder="请选择分类">
-            <el-option v-for="c in ITEM_CATEGORIES" :key="c" :label="c" :value="c" />
+        <el-form-item label="分类" prop="categoryId">
+          <el-select v-model="form.categoryId" placeholder="请选择分类" style="width: 100%">
+            <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="单价（元）" prop="priceYuan">
@@ -116,12 +124,6 @@ onMounted(load)
         </el-form-item>
         <el-form-item label="服务时长">
           <el-input-number v-model="form.durationMinutes" :min="0" :step="30" /> <span class="muted">分钟</span>
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-radio-group v-model="form.status">
-            <el-radio value="ON_SALE">上架</el-radio>
-            <el-radio value="OFF_SHELF">下架</el-radio>
-          </el-radio-group>
         </el-form-item>
         <el-form-item label="项目说明">
           <el-input v-model="form.description" type="textarea" :rows="4" maxlength="2000" show-word-limit />
