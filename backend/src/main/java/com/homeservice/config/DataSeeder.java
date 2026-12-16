@@ -483,6 +483,7 @@ public class DataSeeder implements CommandLineRunner {
     private static final List<String> ADMIN_PERMISSION_CODES = List.of(
             "staff_application:view",
             "staff_application:review",
+            "staff:manage",
             "item:create",
             "item:update",
             "item:status",
@@ -524,6 +525,7 @@ public class DataSeeder implements CommandLineRunner {
             perm("evaluation:report_handle", "处理评价举报", "操作", "管理员标记评价举报成立或不成立"),
             perm("staff_application:view", "查看入驻申请", "菜单", "分页与详情查看入驻申请及资质"),
             perm("staff_application:review", "审核入驻申请", "操作", "通过、驳回及批量审核入驻申请"),
+            perm("staff:manage", "管理服务人员档案", "操作", "新增、修改、删除服务人员档案，并校验关联账号唯一"),
             perm("item:create", "新增服务项目", "操作", "新增服务项目，默认上架"),
             perm("item:update", "修改服务项目", "操作", "修改服务项目，含调价"),
             perm("item:status", "上下架服务项目", "操作", "上架或下架服务项目"),

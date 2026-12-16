@@ -65,7 +65,7 @@ const reassigning = ref(false)
 
 async function loadStaffOptions() {
   try {
-    const data = await listAdminStaff({ page: 1, pageSize: 200 })
+    const data = await listAdminStaff({ page: 1, pageSize: 50 })
     const rows = data?.records ?? data?.list ?? []
     staffOptions.value = rows.filter((staff) => !staff.blockedFlag)
   } catch {

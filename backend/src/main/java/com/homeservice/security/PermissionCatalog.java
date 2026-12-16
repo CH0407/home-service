@@ -30,6 +30,7 @@ public final class PermissionCatalog {
     public static final List<String> ADMIN_ASSIGNABLE_PERMISSION_CODES = List.of(
             "staff_application:view",
             "staff_application:review",
+            "staff:manage",
             "item:create",
             "item:update",
             "item:status",
@@ -41,5 +42,6 @@ public final class PermissionCatalog {
             "order:cancel_any",
             "order:complete_any",
             "refund:create",
-            "refund:view");
+            "refund:view",
+            "evaluation:report_handle");
 }

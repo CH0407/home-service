@@ -22,7 +22,7 @@ async function loadOptions() {
   try {
     const [categoryList, staffPage] = await Promise.all([
       listCategories(),
-      listAdminStaff({ page: 1, pageSize: 500 }),
+      listAdminStaff({ page: 1, pageSize: 50 }),
     ])
     categories.value = Array.isArray(categoryList) ? categoryList : (categoryList?.records ?? [])
     const staffRows = staffPage?.records ?? staffPage?.list ?? []

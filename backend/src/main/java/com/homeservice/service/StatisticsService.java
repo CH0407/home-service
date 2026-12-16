@@ -90,7 +90,11 @@ public class StatisticsService {
     }
 
     public DashboardResponse dashboard(AuthUser user) {
-        List<ServiceOrder> recent = orderRepository.findTop3ByOrderByCreatedAtDesc();
+        boolean admin = isAdmin(user);
+        // 非管理员只能看到自己的订单与统计，避免返回他人联系方式、地址
+        List<ServiceOrder> recent = admin
+                ? orderRepository.findTop3ByOrderByCreatedAtDesc()
+                : orderRepository.findTop3ByUserIdOrderByCreatedAtDesc(user.id());
         Set<Long> staffIds = recent.stream()
                 .map(ServiceOrder::getStaffId)
                 .filter(Objects::nonNull)
@@ -104,7 +108,6 @@ public class StatisticsService {
                         order.getStaffId() == null ? null : staffNames.get(order.getStaffId())))
                 .toList();
 
-        boolean admin = isAdmin(user);
         List<Appointment> appointmentEntities = admin
                 ? appointmentRepository.findTop3ByOrderByCreatedAtDesc()
                 : appointmentRepository.findTop3ByUserIdOrderByCreatedAtDesc(user.id());
@@ -112,13 +115,17 @@ public class StatisticsService {
                 .map(AppointmentResponse::from)
                 .toList();
         long appointmentCount = admin ? appointmentRepository.count() : appointmentRepository.countByUserId(user.id());
+        long orderCount = admin ? orderRepository.count() : orderRepository.countByUserId(user.id());
+        long revenueFen = admin
+                ? nullToZero(orderRepository.sumAmountByStatus(OrderStatus.COMPLETED))
+                : nullToZero(orderRepository.sumAmountByUserIdAndStatus(user.id(), OrderStatus.COMPLETED));
 
         return new DashboardResponse(
                 itemRepository.count(),
                 staffRepository.count(),
-                orderRepository.count(),
+                orderCount,
                 appointmentCount,
-                nullToZero(orderRepository.sumAmountByStatus(OrderStatus.COMPLETED)),
+                revenueFen,
                 recentOrders,
                 recentAppointments,
                 notificationService.recent(user.id()));

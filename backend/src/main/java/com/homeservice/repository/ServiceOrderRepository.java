@@ -39,6 +39,19 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
 
     long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
 
+    /** 工作台：仅返回当前用户自己的最近订单。 */
+    List<ServiceOrder> findTop3ByUserIdOrderByCreatedAtDesc(Long userId);
+
+    /** 工作台：当前用户自己的订单总数。 */
+    long countByUserId(Long userId);
+
+    /** 工作台：当前用户自己的已完成订单金额合计（分）。 */
+    @Query("""
+            select coalesce(sum(o.totalAmountFen), 0) from ServiceOrder o
+            where o.userId = :userId and o.status = :status
+            """)
+    Long sumAmountByUserIdAndStatus(@Param("userId") Long userId, @Param("status") OrderStatus status);
+
     /** 某服务人员的已完成订单，按完成时间升序，用于「同一客户最早 3 单」防刷统计。 */
     List<ServiceOrder> findByStaffIdAndStatusOrderByCompletedAtAscIdAsc(Long staffId, OrderStatus status);
 

@@ -17,18 +17,18 @@ const id = computed(() => route.params.id)
 const isEdit = computed(() => Boolean(id.value))
 
 const form = reactive({
+  userId: null,
   name: '',
   gender: '女',
   phone: '',
   serviceType: '',
   yearsOfExperience: null,
-  rating: null,
-  hireDate: '',
   status: 'IDLE',
   remark: '',
 })
 
 const rules = {
+  userId: [{ required: true, message: '请输入关联账号 ID', trigger: 'blur' }],
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   phone: [
     { required: true, message: '请输入电话', trigger: 'blur' },
@@ -43,13 +43,12 @@ async function load() {
   try {
     const data = await getAdminStaff(id.value)
     Object.assign(form, {
+      userId: data.userId,
       name: data.name,
       gender: data.gender === 'MALE' ? '男' : data.gender === 'FEMALE' ? '女' : '未知',
       phone: data.phone,
       serviceType: data.serviceType,
       yearsOfExperience: data.yearsOfExperience,
-      rating: data.rating ? Number(data.rating) : null,
-      hireDate: data.hireDate || '',
       status: data.status,
       remark: data.intro,
     })
@@ -65,13 +64,12 @@ async function submit() {
   if (!valid) return
 
   const payload = {
+    userId: form.userId,
     name: form.name.trim(),
     gender: form.gender === '男' ? 'MALE' : form.gender === '女' ? 'FEMALE' : 'UNKNOWN',
     phone: form.phone.trim(),
     serviceType: form.serviceType,
     yearsOfExperience: form.yearsOfExperience || null,
-    rating: form.rating,
-    hireDate: form.hireDate || null,
     status: form.status,
     intro: form.remark,
   }
@@ -102,6 +100,11 @@ onMounted(load)
 
     <el-card shadow="never" class="card">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="form">
+        <el-form-item label="关联账号 ID" prop="userId">
+          <el-input-number v-model="form.userId" :min="1" :step="1" :precision="0" :controls="false"
+                           placeholder="请输入 USER 账号 ID" style="width: 200px" />
+          <span class="hint">服务人员档案需绑定已注册的账号，一个账号仅可绑定一份档案</span>
+        </el-form-item>
         <el-form-item label="姓名" prop="name">
           <el-input v-model="form.name" maxlength="50" />
         </el-form-item>
@@ -120,12 +123,6 @@ onMounted(load)
         </el-form-item>
         <el-form-item label="从业年限">
           <el-input-number v-model="form.yearsOfExperience" :min="0" :max="60" />
-        </el-form-item>
-        <el-form-item label="评分">
-          <el-input-number v-model="form.rating" :min="0" :max="5" :precision="2" :step="0.1" />
-        </el-form-item>
-        <el-form-item label="入驻日期">
-          <el-date-picker v-model="form.hireDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status">
@@ -152,5 +149,11 @@ onMounted(load)
 
 .form {
   max-width: 640px;
+}
+
+.hint {
+  margin-left: 12px;
+  color: #909399;
+  font-size: 12px;
 }
 </style>

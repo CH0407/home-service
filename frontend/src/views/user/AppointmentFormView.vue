@@ -43,7 +43,7 @@ const rules = {
 
 async function loadOptions() {
   try {
-    const page = await listItems({ page: 1, pageSize: 100, status: 'ON_SALE' })
+    const page = await listItems({ page: 1, pageSize: 50, status: 'ON_SALE' })
     items.value = page?.records ?? page?.list ?? []
   } catch {
     // 空选项

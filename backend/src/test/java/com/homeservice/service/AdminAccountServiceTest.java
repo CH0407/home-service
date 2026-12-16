@@ -207,7 +207,7 @@ class AdminAccountServiceTest {
     }
 
     @Test
-    @DisplayName("可选权限点：只返回 14 个可授予管理员的权限，并按文档顺序排列")
+    @DisplayName("可选权限点：只返回可授予管理员的权限，并按文档顺序排列")
     void assignablePermissions_shouldFilterAndOrderByCatalog() {
         when(permissionRepository.findAllByOrderByIdAsc()).thenReturn(List.of(
                 permission(1L, "item:update"),

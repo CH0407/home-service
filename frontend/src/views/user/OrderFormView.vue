@@ -55,8 +55,8 @@ watch(
 async function loadOptions() {
   try {
     const [itemPage, staffPage] = await Promise.all([
-      listItems({ page: 1, pageSize: 100, status: 'ON_SALE' }),
-      listStaff({ page: 1, pageSize: 100 }),
+      listItems({ page: 1, pageSize: 50, status: 'ON_SALE' }),
+      listStaff({ page: 1, pageSize: 50 }),
     ])
     items.value = itemPage?.records ?? itemPage?.list ?? []
     staffList.value = staffPage?.records ?? staffPage?.list ?? []

@@ -26,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -133,21 +135,27 @@ class StatisticsServiceTest {
     }
 
     @Test
-    @DisplayName("dashboard：普通用户只看自己的预约")
+    @DisplayName("dashboard：普通用户只看自己的订单、预约与统计")
     void dashboardForNormalUser() {
-        when(orderRepository.findTop3ByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(orderRepository.findTop3ByUserIdOrderByCreatedAtDesc(9L)).thenReturn(List.of());
+        when(orderRepository.countByUserId(9L)).thenReturn(4L);
+        when(orderRepository.sumAmountByUserIdAndStatus(9L, OrderStatus.COMPLETED)).thenReturn(300L);
         when(appointmentRepository.findTop3ByUserIdOrderByCreatedAtDesc(9L)).thenReturn(List.of());
         when(appointmentRepository.countByUserId(9L)).thenReturn(2L);
         when(itemRepository.count()).thenReturn(5L);
         when(staffRepository.count()).thenReturn(3L);
-        when(orderRepository.count()).thenReturn(12L);
-        when(orderRepository.sumAmountByStatus(OrderStatus.COMPLETED)).thenReturn(0L);
         when(notificationService.recent(9L)).thenReturn(List.of());
 
         AuthUser user = new AuthUser(9L, "2024001", UserRole.USER, "jti", Instant.now().plusSeconds(60));
         DashboardResponse response = statisticsService.dashboard(user);
 
         assertThat(response.appointmentCount()).isEqualTo(2L);
+        assertThat(response.orderCount()).isEqualTo(4L);
+        assertThat(response.revenueFen()).isEqualTo(300L);
         assertThat(response.recentOrders()).isEmpty();
+        verify(orderRepository).countByUserId(9L);
+        verify(orderRepository).sumAmountByUserIdAndStatus(9L, OrderStatus.COMPLETED);
+        verify(orderRepository, never()).count();
+        verify(orderRepository, never()).sumAmountByStatus(OrderStatus.COMPLETED);
     }
 }

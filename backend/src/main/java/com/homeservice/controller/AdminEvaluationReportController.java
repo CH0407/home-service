@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/admin/evaluation-reports")
 @Profile("!standalone")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize("hasAuthority('evaluation:report_handle')")
 public class AdminEvaluationReportController {
 
     private final EvaluationReportService reportService;

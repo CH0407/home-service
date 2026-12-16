@@ -4,6 +4,7 @@ import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.SysUserRepository;
+import com.homeservice.support.PermissionMockDataInitializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +44,9 @@ class SecurityHardeningApiTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private PermissionMockDataInitializer permissionMockDataInitializer;
 
     @Test
     @DisplayName("安全响应头与 X-Request-Id 均存在")
@@ -118,5 +122,18 @@ class SecurityHardeningApiTest {
         SysUser afterLogin = userRepository.findById(user.getId()).orElseThrow();
         assertThat(afterLogin.getLoginFailCount()).isZero();
         assertThat(afterLogin.getLockedUntil()).isNull();
+    }
+
+    @Test
+    @DisplayName("工作台：普通用户只返回自己的订单，不泄露他人订单与全局统计")
+    void dashboardShouldScopeOrdersToCurrentUser() throws Exception {
+        var data = permissionMockDataInitializer.initialize();
+
+        mockMvc.perform(get("/api/v1/dashboard")
+                        .header("Authorization", "Bearer " + data.tokenA()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.orderCount").value(0))
+                .andExpect(jsonPath("$.data.revenueFen").value(0))
+                .andExpect(jsonPath("$.data.recentOrders").isEmpty());
     }
 }

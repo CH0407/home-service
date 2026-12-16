@@ -148,14 +148,14 @@ class DataSeederTest {
     }
 
     @Test
-    @DisplayName("权限点 39 个，admin01 授权 15 项且不含交易类权限")
+    @DisplayName("权限点 40 个，admin01 授权 16 项且不含交易类权限")
     void seed_permissionsShouldMatchDocs() {
         seeder.run();
 
-        assertThat(permissions).hasSize(39)
+        assertThat(permissions).hasSize(40)
                 .containsKeys("item:update", "refund:create", "audit:view", "staff_application:review",
-                        "evaluation:report", "evaluation:report_handle", "ranking:config");
-        assertThat(grants).hasSize(15);
+                        "staff:manage", "evaluation:report", "evaluation:report_handle", "ranking:config");
+        assertThat(grants).hasSize(16);
 
         java.util.Set<String> grantedCodes = grants.values().stream()
                 .map(grant -> permissions.values().stream()
@@ -163,8 +163,8 @@ class DataSeederTest {
                         .findFirst().orElseThrow().getCode())
                 .collect(java.util.stream.Collectors.toSet());
         assertThat(grantedCodes)
-                .contains("staff_application:review", "item:update", "order:view_all", "refund:create",
-                        "evaluation:report_handle")
+                .contains("staff_application:review", "staff:manage", "item:update", "order:view_all",
+                        "refund:create", "evaluation:report_handle")
                 .doesNotContain("order:create", "order:view_own", "order:cancel_own",
                         "order:reschedule", "payment:create", "payment:view_own");
     }
