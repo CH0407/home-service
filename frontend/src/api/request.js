@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { notifySessionExpired, readToken } from '@/utils/session'
 
 /**
  * 统一请求实例
@@ -31,8 +32,7 @@ if (import.meta.env.VITE_USE_MOCK === 'true') {
 
 request.interceptors.request.use(
   (config) => {
-    // 与 stores/auth.js 的 TOKEN_KEY 保持一致
-    const token = localStorage.getItem('hs.token')
+    const token = readToken()
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
@@ -42,29 +42,15 @@ request.interceptors.request.use(
 )
 
 /**
- * 登录失效统一处理：清 Pinia + localStorage，跳回登录页并保留回跳地址。
- * 使用动态 import 避免 router → store → api → router 的循环依赖。
+ * 登录失效统一处理：交给 main.js 注册的处理器清理 Pinia 与 localStorage，
+ * 跳回登录页并保留回跳地址（处理器在 main.js 初始化，避免循环依赖）。
  */
 let redirecting = false
-async function expireSession(message = '登录已失效，请重新登录') {
+function expireSession() {
   if (redirecting) return
   redirecting = true
-  try {
-    const [{ useAuthStore }, { default: router }] = await Promise.all([
-      import('@/stores/auth'),
-      import('@/router'),
-    ])
-    useAuthStore().clear()
-    const current = router.currentRoute.value
-    if (current.name !== 'login') {
-      await router.replace({ name: 'login', query: { redirect: current.fullPath, required: '1' } })
-    }
-  } catch {
-    window.location.href = '/login'
-  } finally {
-    ElMessage.error(message)
-    setTimeout(() => { redirecting = false }, 1500)
-  }
+  notifySessionExpired('登录已失效，请重新登录')
+  setTimeout(() => { redirecting = false }, 1500)
 }
 
 const AUTH_ENDPOINT = /\/v1\/auth\/(tokens|accounts|login|register)|\/auth\/(login|register)/

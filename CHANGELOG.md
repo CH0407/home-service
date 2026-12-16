@@ -32,6 +32,14 @@
 
 ## [Unreleased]
 
+### Added
+- 开发种子数据补充 5 个 STAFF 账号（`staff01`~`staff05`）、人员档案、认证档案与排名得分，覆盖优秀/良好/合格等级，人员排名与「我的信用」可直接演示。
+- `DataSeeder` 增加历史乱码档案修复：姓名为纯问号的记录改写为中文姓名并改绑到独立 STAFF 账号。
+
+### Changed
+- 公开人员列表与详情不再返回内部账号 ID（`userId`），管理端接口保持不变。
+- 前端登录失效处理改为 `utils/session.js` 事件桥接，移除 `api/request.js` 中的动态 import，消除 Vite 打包警告。
+
 ### Fixed
 - 工作台 `/api/v1/dashboard`：非管理员仅返回本人订单、订单数与营收统计，修复返回他人订单联系方式与地址的隐私泄露。
 - 管理端权限点：评价举报处理改为校验 `evaluation:report_handle`；新增 `staff:manage` 权限点并用于人员档案增删改；补齐权限目录可授予清单。

@@ -78,7 +78,7 @@ public class StaffService {
         int from = Math.min(pageable.getPageNumber() * pageable.getPageSize(), staffList.size());
         int to = Math.min(from + pageable.getPageSize(), staffList.size());
         List<StaffResponse> records = staffList.subList(from, to).stream()
-                .map(staff -> StaffResponse.from(staff, scores.get(staff.getUserId())))
+                .map(staff -> StaffResponse.fromPublic(staff, scores.get(staff.getUserId())))
                 .toList();
         return new PageResult<>(records, staffList.size(), pageable.getPageNumber() + 1, pageable.getPageSize());
     }
@@ -89,7 +89,7 @@ public class StaffService {
             throw new BizException(70001, "服务人员不存在", HttpStatus.NOT_FOUND);
         }
         StaffScore score = staffScoreRepository.findByUserId(staff.getUserId()).orElse(null);
-        return StaffResponse.from(staff, score);
+        return StaffResponse.fromPublic(staff, score);
     }
 
     private String normalizeSort(String sort) {

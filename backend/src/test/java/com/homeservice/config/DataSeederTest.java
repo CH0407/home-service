@@ -3,6 +3,9 @@ package com.homeservice.config;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
+import com.homeservice.entity.Staff;
+import com.homeservice.entity.StaffProfile;
+import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.SysUserPermission;
@@ -14,6 +17,7 @@ import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffProfileRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffScoreRepository;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
@@ -50,6 +54,9 @@ class DataSeederTest {
     private final Map<String, ServiceOrder> orders = new LinkedHashMap<>();
     private final Map<String, SysPermission> permissions = new LinkedHashMap<>();
     private final Map<String, SysUserPermission> grants = new LinkedHashMap<>();
+    private final Map<Long, Staff> staffRows = new LinkedHashMap<>();
+    private final Map<Long, StaffScore> scores = new LinkedHashMap<>();
+    private final Map<Long, StaffProfile> profiles = new LinkedHashMap<>();
     private final AtomicLong sequence = new AtomicLong();
 
     private DataSeeder seeder;
@@ -62,6 +69,9 @@ class DataSeederTest {
         orders.clear();
         permissions.clear();
         grants.clear();
+        staffRows.clear();
+        scores.clear();
+        profiles.clear();
 
         SysUserRepository userRepository = mock(SysUserRepository.class);
         SysPermissionRepository permissionRepository = mock(SysPermissionRepository.class);
@@ -71,9 +81,37 @@ class DataSeederTest {
         ServiceOrderRepository orderRepository = mock(ServiceOrderRepository.class);
         StaffRepository staffRepository = mock(StaffRepository.class);
         StaffProfileRepository staffProfileRepository = mock(StaffProfileRepository.class);
+        StaffScoreRepository staffScoreRepository = mock(StaffScoreRepository.class);
 
-        when(staffRepository.findByUserId(anyLong())).thenReturn(Optional.empty());
-        when(staffProfileRepository.existsByUserId(anyLong())).thenReturn(false);
+        when(staffRepository.findByUserId(anyLong())).thenAnswer(invocation -> staffRows.values().stream()
+                .filter(row -> row.getUserId().equals(invocation.getArgument(0)))
+                .findFirst());
+        when(staffRepository.findAll()).thenAnswer(invocation -> List.copyOf(staffRows.values()));
+        when(staffRepository.save(any(Staff.class))).thenAnswer(invocation -> {
+            Staff staff = invocation.getArgument(0);
+            if (staff.getId() == null) {
+                staff.setId(sequence.incrementAndGet());
+            }
+            staffRows.put(staff.getId(), staff);
+            return staff;
+        });
+        when(staffProfileRepository.existsByUserId(anyLong()))
+                .thenAnswer(invocation -> profiles.containsKey(invocation.getArgument(0)));
+        when(staffProfileRepository.save(any(StaffProfile.class))).thenAnswer(invocation -> {
+            StaffProfile profile = invocation.getArgument(0);
+            profiles.put(profile.getUserId(), profile);
+            return profile;
+        });
+        when(staffScoreRepository.existsByUserId(anyLong()))
+                .thenAnswer(invocation -> scores.containsKey(invocation.getArgument(0)));
+        when(staffScoreRepository.save(any(StaffScore.class))).thenAnswer(invocation -> {
+            StaffScore score = invocation.getArgument(0);
+            if (score.getId() == null) {
+                score.setId(sequence.incrementAndGet());
+            }
+            scores.put(score.getUserId(), score);
+            return score;
+        });
 
         when(userRepository.existsByUsername(anyString()))
                 .thenAnswer(invocation -> users.containsKey(invocation.getArgument(0)));
@@ -144,7 +182,7 @@ class DataSeederTest {
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
         seeder = new DataSeeder(userRepository, permissionRepository, userPermissionRepository,
                 categoryRepository, itemRepository, orderRepository, staffRepository,
-                staffProfileRepository, passwordEncoder);
+                staffProfileRepository, staffScoreRepository, passwordEncoder);
     }
 
     @Test
@@ -170,22 +208,23 @@ class DataSeederTest {
     }
 
     @Test
-    @DisplayName("首次执行：22 个账号 / 10 个分类 / 50 个项目 / 20 笔订单")
+    @DisplayName("首次执行：27 个账号 / 10 个分类 / 50 个项目 / 20 笔订单 / 5 个服务人员")
     void seed_shouldCreateAllExpectedRows() {
         seeder.run();
 
-        assertThat(users).hasSize(22);
+        assertThat(users).hasSize(27);
         assertThat(categories).hasSize(10);
         assertThat(items).hasSize(50);
         assertThat(orders).hasSize(20);
 
-        // 3 个角色都有代表账号
+        // 4 种角色都有代表账号
         assertThat(users.values()).filteredOn(u -> u.getRole() == UserRole.USER).hasSize(20);
+        assertThat(users.values()).filteredOn(u -> u.getRole() == UserRole.STAFF).hasSize(5);
         assertThat(users.get("admin01").getRole()).isEqualTo(UserRole.ADMIN);
         assertThat(users.get("root01").getRole()).isEqualTo(UserRole.SUPER_ADMIN);
 
-        // 客户编号 2024001 - 2024020
-        assertThat(users).containsKeys("2024001", "2024020");
+        // 客户编号 2024001 - 2024020；服务人员编号 staff01 - staff05
+        assertThat(users).containsKeys("2024001", "2024020", "staff01", "staff05");
 
         // 手机号互不重复，且全部为 1380000 开头的虚构号段
         assertThat(users.values()).extracting(SysUser::getPhone).doesNotHaveDuplicates()
@@ -236,6 +275,59 @@ class DataSeederTest {
     }
 
     @Test
+    @DisplayName("服务人员种子：5 份档案 + 认证 + 排名得分，姓名均为中文且绑定 STAFF 账号")
+    void seed_staffShouldBeComplete() {
+        seeder.run();
+
+        assertThat(staffRows).hasSize(5);
+        assertThat(profiles).hasSize(5);
+        assertThat(scores).hasSize(5);
+        assertThat(staffRows.values()).allSatisfy(staff -> {
+            assertThat(staff.getName()).isNotBlank().doesNotContain("?");
+            assertThat(staff.getServiceType()).isNotBlank().doesNotContain("?");
+            assertThat(staff.getIntro()).isNotBlank();
+            SysUser account = users.values().stream()
+                    .filter(user -> user.getId().equals(staff.getUserId()))
+                    .findFirst().orElseThrow();
+            assertThat(account.getRole()).isEqualTo(UserRole.STAFF);
+        });
+        assertThat(scores.values()).extracting(StaffScore::getLevel)
+                .containsExactlyInAnyOrder(com.homeservice.entity.enums.ScoreLevel.EXCELLENT,
+                        com.homeservice.entity.enums.ScoreLevel.EXCELLENT,
+                        com.homeservice.entity.enums.ScoreLevel.GOOD,
+                        com.homeservice.entity.enums.ScoreLevel.GOOD,
+                        com.homeservice.entity.enums.ScoreLevel.PASS);
+    }
+
+    @Test
+    @DisplayName("历史乱码档案：修复中文姓名并改绑到 STAFF 账号")
+    void seed_shouldRepairCorruptedStaffRecord() {
+        // 模拟旧版遗留数据：乱码姓名且绑定在客户账号上
+        long customerId = 1L;
+        Staff dirty = new Staff();
+        dirty.setUserId(customerId);
+        dirty.setName("????");
+        dirty.setServiceType("??");
+        dirty.setPhone("13800000002");
+        dirty.setStatus(com.homeservice.entity.enums.StaffStatus.IDLE);
+        dirty.setServedCount(0);
+        dirty.setBlockedFlag(Boolean.FALSE);
+        dirty.setId(sequence.incrementAndGet());
+        staffRows.put(dirty.getId(), dirty);
+
+        seeder.run();
+
+        Staff repaired = staffRows.get(dirty.getId());
+        assertThat(repaired.getName()).isNotBlank().doesNotContain("?");
+        assertThat(repaired.getServiceType()).doesNotContain("?");
+        SysUser boundAccount = users.values().stream()
+                .filter(user -> user.getId().equals(repaired.getUserId()))
+                .findFirst().orElseThrow();
+        assertThat(boundAccount.getRole()).isEqualTo(UserRole.STAFF);
+        assertThat(staffRows).hasSize(5);
+    }
+
+    @Test
     @DisplayName("密码统一为 Test@1234 且以 BCrypt 哈希入库")
     void seed_passwordShouldBeBcryptHashed() {
         seeder.run();
@@ -255,6 +347,8 @@ class DataSeederTest {
         int categoryCount = categories.size();
         int itemCount = items.size();
         int orderCount = orders.size();
+        int staffCount = staffRows.size();
+        int scoreCount = scores.size();
 
         seeder.run();
         seeder.run();
@@ -263,5 +357,7 @@ class DataSeederTest {
         assertThat(categories).hasSize(categoryCount);
         assertThat(items).hasSize(itemCount);
         assertThat(orders).hasSize(orderCount);
+        assertThat(staffRows).hasSize(staffCount);
+        assertThat(scores).hasSize(scoreCount);
     }
 }

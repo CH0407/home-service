@@ -1,5 +1,6 @@
 package com.homeservice.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.enums.Gender;
@@ -12,7 +13,8 @@ import java.time.LocalDate;
 /** 服务人员响应。rank 等级只用于公开展示，不返回原始分数。 */
 public record StaffResponse(
         Long id,
-        Long userId,
+        /** 内部账号 ID：仅管理端返回，公开接口置空并序列化时省略。 */
+        @JsonInclude(JsonInclude.Include.NON_NULL) Long userId,
         String name,
         Gender gender,
         String phone,
@@ -34,10 +36,20 @@ public record StaffResponse(
     }
 
     public static StaffResponse from(Staff staff, StaffScore score) {
+        return build(staff, score, true);
+    }
+
+    /** 公开接口用：不暴露内部账号 ID。 */
+    public static StaffResponse fromPublic(Staff staff, StaffScore score) {
+        return build(staff, score, false);
+    }
+
+    private static StaffResponse build(Staff staff, StaffScore score, boolean includeUserId) {
         ScoreLevel level = score == null || Boolean.TRUE.equals(score.getFrozen()) ? null : score.getLevel();
-        return new StaffResponse(staff.getId(), staff.getUserId(), staff.getName(), staff.getGender(),
-                staff.getPhone(), staff.getServiceType(), staff.getYearsOfExperience(), staff.getRating(),
-                staff.getServedCount(), staff.getStatus(), staff.getBlockedFlag(), staff.getBlockedReason(),
-                staff.getHireDate(), staff.getIntro(), level, level == null ? null : level.label());
+        return new StaffResponse(staff.getId(), includeUserId ? staff.getUserId() : null, staff.getName(),
+                staff.getGender(), staff.getPhone(), staff.getServiceType(), staff.getYearsOfExperience(),
+                staff.getRating(), staff.getServedCount(), staff.getStatus(), staff.getBlockedFlag(),
+                staff.getBlockedReason(), staff.getHireDate(), staff.getIntro(),
+                level, level == null ? null : level.label());
     }
 }

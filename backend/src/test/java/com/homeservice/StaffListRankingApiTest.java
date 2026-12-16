@@ -127,6 +127,18 @@ class StaffListRankingApiTest {
                 .andExpect(jsonPath("$.data.score").doesNotExist());
     }
 
+    @Test
+    @DisplayName("公开列表与详情不返回内部账号 ID userId")
+    void publicEndpoints_shouldNotExposeUserId() throws Exception {
+        mockMvc.perform(get("/api/v1/staff").param("keyword", keyword))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.records[0].userId").doesNotExist());
+
+        mockMvc.perform(get("/api/v1/staff/{id}", high.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").doesNotExist());
+    }
+
     private Staff createStaff(String title, int index) {
         SysUser user = dataInitializer.createUser(title, UserRole.STAFF, LocalDateTime.now().minusDays(30));
         Staff staff = new Staff();

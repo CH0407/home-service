@@ -39,7 +39,7 @@
 | 持久层 | Spring Data JPA（Hibernate） |
 | 数据库 | MySQL 8 |
 | 数据库迁移 | Flyway（`backend/src/main/resources/db/migration`） |
-| 安全 | Spring Security + JJWT `0.12.6`（JWT 过滤器尚未实现） |
+| 安全 | Spring Security + JJWT `0.12.6`（无状态 JWT 认证过滤器已实现） |
 | 参数校验 | Jakarta Validation |
 | 辅助 | Lombok |
 | 测试 | JUnit 5、MockMvc（`spring-boot-webmvc-test`） |
@@ -84,7 +84,7 @@ home-service/
 ├─ frontend/                      # 新前端（唯一维护）
 │  ├─ package.json
 │  ├─ vite.config.js              # /api 代理到 8080
-│  ├─ .env.development            # VITE_USE_MOCK=true
+│  ├─ .env.development            # VITE_USE_MOCK=false
 │  ├─ .env.production             # VITE_USE_MOCK=false
 │  └─ src/
 │     ├─ api/                     # 接口封装（/api/v1/**）
@@ -107,16 +107,16 @@ home-service/
 
 | 能力 | 状态 | 说明 |
 | --- | --- | --- |
-| 后端启动 | ✅ | `dev` profile 可连接 MySQL 并启动 |
+| 后端启动 | ✅ | 默认 `dev` profile 自动读取 `.env` 并连接 MySQL 启动 |
 | MySQL 表结构（Flyway） | ✅ | `V1__init.sql` 已执行，`home_service_test` 已有数据 |
-| 开发种子数据 | ✅ | 22 个账号、10 个分类、50 个项目、20 笔订单 |
+| 开发种子数据 | ✅ | 27 个账号、10 个分类、50 个项目、20 笔订单、5 个服务人员与排名得分 |
 | 健康检查 `GET /api/health` | ✅ | 固定返回 `{status:"up"}`，不探测数据库 |
-| 业务接口 `/api/v1/**` | ❌ | 后端尚未实现，除健康检查外无控制器 |
-| JWT 认证 | ❌ | `SecurityConfig` 仅为骨架，无 JWT 过滤器 |
+| 业务接口 `/api/v1/**` | ✅ | 认证、订单、人员、审核、统计等接口均已实现 |
+| JWT 认证 | ✅ | 无状态 JWT + Spring Security 权限校验已接入 |
 | 前端页面与路由 | ✅ | 用户端/管理端页面、路由守卫均已实现 |
-| 前端数据 | ⚠️ | 开发态使用 `src/mock` 假数据，非真实后端 |
-| 前后端真实联调 | ❌ | 需先补齐后端业务接口与认证 |
-| 生产构建可用性 | ❌ | `VITE_USE_MOCK=false` 时登录与业务请求会失败 |
+| 前端数据 | ✅ | `.env.development` 中 `VITE_USE_MOCK=false`，走真实后端 |
+| 前后端真实联调 | ✅ | 开发态代理 `/api` → `http://localhost:8080` |
+| 生产构建可用性 | ✅ | 需保证后端已启动并配置好数据库与 JWT 密钥 |
 | 旧 Thymeleaf 单体 | 🗄️ | 功能完整但已不再维护，仅作参考 |
 
 ---
@@ -141,24 +141,27 @@ CREATE DATABASE IF NOT EXISTS home_service_test
 
 - 表结构由 Flyway 全量管理（`backend/src/main/resources/db/migration`），不要手工建表。
 - `dev` profile 启动时会自动执行迁移并写入种子数据。
-- `application.yml` 默认 profile 为 `standalone`（不连数据库，仅保证 `/api/health` 可启动），联调数据库必须显式激活 `dev`。
+- `application.yml` 默认 profile 为 `dev`，并会自动加载仓库根目录或 `backend/` 下的 `.env` 文件，本地无需再逐个手工注入环境变量。
+- 无数据库、只需健康检查时，显式指定 `--spring.profiles.active=standalone`。
 
 ### 5.3 启动后端
 
-`.env` 不会被 Spring Boot 自动加载，需要在启动前注入环境变量。PowerShell 示例：
+后端会自动加载仓库根目录或 `backend/` 下的 `.env`（`KEY=VALUE` 格式），并默认使用 `dev` profile。确认 `.env` 中的数据库账号密码与本机一致后，直接启动：
 
 ```powershell
 cd backend
+mvn spring-boot:run
+```
 
+如需改用系统环境变量覆盖，可参考：
+
+```powershell
 $env:MYSQL_HOST = "localhost"
 $env:MYSQL_PORT = "3306"
 $env:MYSQL_DATABASE = "home_service_test"
 $env:MYSQL_USERNAME = "root"
 $env:MYSQL_PASSWORD = "<你的本机密码>"
 $env:JWT_SECRET = "<至少32位的本地开发密钥>"
-$env:SPRING_PROFILES_ACTIVE = "dev"
-
-mvn spring-boot:run
 ```
 
 验证：
@@ -168,7 +171,7 @@ curl.exe http://localhost:8080/api/health
 # {"code":0,"message":"ok","data":{"status":"up","time":"..."}}
 ```
 
-> 业务接口 `/api/v1/**` 当前尚未实现；带 `Authorization` 头也会被安全链拦截返回 403，属于已知状态，见第 9 节。
+> 认证与业务接口均已实现，可通过 `5.5 默认账号` 中的账号直接登录。
 
 ### 5.4 启动前端
 
@@ -180,27 +183,24 @@ npm run dev
 
 访问 <http://localhost:5173>。开发服务器已配置代理：`/api` → `http://localhost:8080`。
 
-开发态默认 `VITE_USE_MOCK=true`，`/api/v1/**` 由 `src/mock` 返回假数据；`/api/health` 仍请求真实后端。页面上的业务数据不代表数据库真实数据。
+开发态默认 `VITE_USE_MOCK=false`，`/api/v1/**` 走真实后端。只有在 `.env.development` 中临时改为 `true` 时，才会由 `src/mock` 返回假数据。
 
-### 5.5 默认账号
+### 5.5 内置账号（可直接登录真实后端）
 
-**前端 Mock 账号**（仅开发态、仅内存）：
+`dev` profile 首次启动时由 `DataSeeder` 幂等写入，统一密码 **`Test@1234`**：
 
-| 用户名 | 密码 | 角色 |
-| --- | --- | --- |
-| `user` | `user123` | USER |
-| `staff` | `staff123` | STAFF |
-| `admin` | `admin123` | ADMIN |
+| 用户名 | 密码 | 角色 | 说明 |
+| --- | --- | --- | --- |
+| `admin01` | `Test@1234` | ADMIN | 运营管理员，拥有 16 项运营权限 |
+| `root01` | `Test@1234` | SUPER_ADMIN | 超级管理员，拥有除交易类外的全部权限 |
+| `2024001` ~ `2024020` | `Test@1234` | USER | 20 个测试客户账号 |
+| `staff01` ~ `staff05` | `Test@1234` | STAFF | 5 个测试服务人员，含人员档案、认证与排名得分 |
 
-**`dev` 数据库种子账号**（由 `DataSeeder` 写入，统一密码 `Test@1234`）：
+也可以用手机号登录：`admin01` → `13800000091`，`root01` → `13800000092`，
+客户 `2024001` → `13800000001`，服务人员 `staff01` → `13800000101`。
 
-| 用户名 | 角色 |
-| --- | --- |
-| `2024001` ~ `2024020` | USER（20 个测试客户） |
-| `admin01` | ADMIN |
-| `root01` | SUPER_ADMIN |
-
-> 注意：种子账号目前没有对应的登录接口，前端开发态登录仍走 Mock。
+> 以下 `user/user123`、`staff/staff123`、`admin/admin123` 仅存在于 `src/mock` 的 Mock 适配器里，
+> 只有把 `VITE_USE_MOCK` 临时改为 `true` 时才有效；在真实后端下使用会返回 401「手机号或密码错误」。
 
 ---
 
@@ -210,9 +210,9 @@ npm run dev
 
 | 文件 | 作用 |
 | --- | --- |
-| `backend/src/main/resources/application.yml` | 端口 8080；默认 profile `standalone`；JPA `ddl-auto: validate`；Flyway 开启 |
+| `backend/src/main/resources/application.yml` | 端口 8080；默认 profile `dev`；自动加载 `.env`；JPA `ddl-auto: validate`；Flyway 开启 |
 | `application-dev.yml` | 连接 MySQL，读取 `MYSQL_*` 环境变量；启用 Flyway 与 JPA 校验 |
-| `application-standalone.yml` | 排除 DataSource / JPA / Flyway 自动配置，用于无数据库启动 |
+| `application-standalone.yml` | 排除 DataSource / JPA / Flyway 自动配置，仅保留健康检查，需显式激活 |
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -242,6 +242,9 @@ npm run dev
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/health` | 健康检查，返回 `status` 与服务器时间 |
+| POST | `/api/v1/auth/tokens` | 账号密码登录，返回 JWT 与权限点 |
+| POST | `/api/v1/auth/accounts` | 注册普通用户 |
+| GET | `/api/v1/users/me` | 获取当前登录用户信息 |
 
 统一响应结构：
 
@@ -249,7 +252,7 @@ npm run dev
 { "code": 0, "message": "ok", "data": {} }
 ```
 
-### 7.2 规划中的业务接口
+### 7.2 业务接口
 
 前端已按 `/api/v1` 前缀封装，完整清单见 [docs/05-接口清单.md](docs/05-接口清单.md)，主要包括：
 
@@ -259,7 +262,7 @@ npm run dev
 - 订单：`GET/POST /api/v1/orders`，确认/拒绝/取消/完成等状态流转
 - 预约、通知、统计、入驻申请、管理端审核与审计日志
 
-这些接口目前均未在后端实现。
+以上接口已在后端实现，需登录并按角色/权限点访问。
 
 ---
 
@@ -284,22 +287,18 @@ npm run dev
 - 非管理员访问 `/admin/**` → 403
 - 管理端侧边栏不包含任何用户端入口
 
-> 这些规则目前只在前端生效；后端权限控制待 JWT 与接口实现后补全。
+> 前端守卫负责体验隔离；后端同时通过 Spring Security + JWT 做接口级权限控制。
 
 ---
 
 ## 9. 已知限制与待办
 
-1. **后端业务接口缺失**：`backend` 只有 `/api/health`，前端 `/api/v1/**` 无真实实现。
-2. **JWT 尚未接入**：`SecurityConfig` 使用 `anyRequest().authenticated()`，但没有认证入口，业务请求统一 403。
-3. **生产构建不可用**：`VITE_USE_MOCK=false` 时登录接口返回 500，页面无法取数。
-4. **异常状态码不准确**：全局异常处理把 404/405 也转换为 500，排查困难。
-5. **前后端字段不一致**：例如订单接口返回 `contactName`，部分页面使用 `customerName`；Mock 分类与后端种子分类也不同。
-6. **展示缺陷**：服务人员性别显示 `FEMALE/MALE`；订单列表/工作台客户列为空。
-7. **前端构建产物过期**：`frontend/dist` 早于最新源码，部署前必须重新 `npm run build`。
-8. **健康检查不探测依赖**：`/api/health` 固定返回 `up`，不能反映数据库或迁移状态。
-9. **CORS 未配置**：当前依赖 Vite 开发代理；若前后端分域部署，需要补充跨域配置。
-10. **旧单体未清理**：根目录 `src/` 与 `pom.xml` 仍在，容易误启动，后续应单独移除或归档。
+1. **前后端字段不一致**：例如订单接口返回 `contactName`，部分页面使用 `customerName`。
+2. **展示缺陷**：服务人员性别显示 `FEMALE/MALE`；订单列表/工作台客户列为空。
+3. **前端构建产物过期**：`frontend/dist` 早于最新源码，部署前必须重新 `npm run build`。
+4. **健康检查不探测依赖**：`/api/health` 固定返回 `up`，不能反映数据库或迁移状态。
+5. **CORS 未配置**：当前依赖 Vite 开发代理；若前后端分域部署，需要补充跨域配置。
+6. **旧单体未清理**：根目录 `src/` 与 `pom.xml` 仍在，容易误启动，后续应单独移除或归档。
 
 ---
 

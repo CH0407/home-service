@@ -1,9 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import * as authApi from '@/api/auth'
-
-const TOKEN_KEY = 'hs.token'
-const USER_KEY = 'hs.user'
+import { TOKEN_KEY, USER_KEY, clearSessionStorage } from '@/utils/session'
 
 /**
  * 登录态：替代旧版 Session 的 loginUser。
@@ -62,8 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
     function clear() {
         token.value = ''
         user.value = null
-        localStorage.removeItem(TOKEN_KEY)
-        localStorage.removeItem(USER_KEY)
+        clearSessionStorage()
     }
 
     function persist() {

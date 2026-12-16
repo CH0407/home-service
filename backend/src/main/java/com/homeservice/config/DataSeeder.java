@@ -5,13 +5,17 @@ import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffProfile;
+import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.SysUserPermission;
 import com.homeservice.entity.SysUserPermissionId;
+import com.homeservice.entity.enums.Gender;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.ScoreLevel;
 import com.homeservice.entity.enums.ServiceItemStatus;
+import com.homeservice.entity.enums.StaffStatus;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
@@ -19,6 +23,7 @@ import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffProfileRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffScoreRepository;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
@@ -31,11 +36,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -50,8 +57,9 @@ import java.util.Map;
  *         权限点写入 {@code sys_permission}，管理员授权写入 {@code sys_user_permission}，
  *         超级管理员按角色拥有全部权限（交易类除外），用户与服务人员不写授权表。</li>
  *     <li>10 个服务分类。</li>
- *     <li>22 个测试账号：20 个客户（编号 2024001 - 2024020）、admin01、root01，
- *         统一密码 {@code Test@1234}，密码经 BCrypt 加密后落库，库中不保存明文。</li>
+ *     <li>27 个测试账号：20 个客户（编号 2024001 - 2024020）、5 个服务人员（staff01 - staff05）、
+ *         admin01、root01，统一密码 {@code Test@1234}，密码经 BCrypt 加密后落库，库中不保存明文。</li>
+ *     <li>5 份服务人员档案、认证档案与排名得分，覆盖优秀 / 良好 / 合格三种等级。</li>
  *     <li>50 个服务项目（10 个分类 × 5 个），覆盖 {@link ServiceItemStatus} 的全部取值。</li>
  *     <li>20 笔订单，覆盖 {@link OrderStatus} 的全部 5 种状态。</li>
  * </ol>
@@ -81,6 +89,10 @@ public class DataSeeder implements CommandLineRunner {
     private static final String ADMIN_USERNAME = "admin01";
     private static final String ROOT_USERNAME = "root01";
 
+    /** 服务人员账号前缀：staff01 - staff05。 */
+    private static final String STAFF_USERNAME_PREFIX = "staff";
+    private static final int STAFF_COUNT = 5;
+
     /** 订单数量，按 5 种状态均分。 */
     private static final int ORDER_COUNT = 20;
 
@@ -99,12 +111,13 @@ public class DataSeeder implements CommandLineRunner {
     private final ServiceOrderRepository orderRepository;
     private final StaffRepository staffRepository;
     private final StaffProfileRepository staffProfileRepository;
+    private final StaffScoreRepository staffScoreRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional
     public void run(String... args) {
-        log.info("[DataSeeder] 开发环境种子数据初始化开始（账号 / 权限 / 分类 / 项目 / 订单）");
+        log.info("[DataSeeder] 开发环境种子数据初始化开始（账号 / 权限 / 分类 / 项目 / 订单 / 人员排名）");
 
         SeedAccounts accounts = seedRolesAndAccounts();
         Map<String, SysPermission> permissions = seedPermissions();
@@ -113,10 +126,11 @@ public class DataSeeder implements CommandLineRunner {
         List<ServiceItem> items = seedItems(categories);
         int createdOrders = seedOrders(accounts.customers(), items);
         int createdProfiles = seedStaffProfiles(accounts.customers());
+        int createdStaff = seedStaffMembers(accounts.staff());
 
-        log.info("[DataSeeder] 初始化结束：权限点 {} 个、admin01 授权就绪；本次新增订单 {} 条、认证档案 {} 条；"
-                        + "重复启动时已存在的数据会自动跳过",
-                permissions.size(), createdOrders, createdProfiles);
+        log.info("[DataSeeder] 初始化结束：权限点 {} 个、admin01 授权就绪；本次新增订单 {} 条、认证档案 {} 条、"
+                        + "服务人员档案 {} 条；重复启动时已存在的数据会自动跳过",
+                permissions.size(), createdOrders, createdProfiles, createdStaff);
     }
 
     // ------------------------------------------------------------------
@@ -154,9 +168,16 @@ public class DataSeeder implements CommandLineRunner {
         SysUser admin = ensureAccount(ADMIN_USERNAME, "13800000091", "测试管理员", UserRole.ADMIN);
         SysUser root = ensureAccount(ROOT_USERNAME, "13800000092", "测试超级管理员", UserRole.SUPER_ADMIN);
 
-        log.info("[DataSeeder] 角色就绪：user（{} 个客户账号，本次新增 {}）/ admin（{}）/ superadmin（{}）",
-                customers.size(), created, admin.getUsername(), root.getUsername());
-        return new SeedAccounts(customers, admin, root);
+        List<SysUser> staffAccounts = new ArrayList<>(STAFF_COUNT);
+        for (int i = 0; i < STAFF_COUNT; i++) {
+            StaffSeed seed = STAFF_SEEDS.get(i);
+            staffAccounts.add(ensureAccount(seed.username(), seed.phone(),
+                    "测试服务人员" + (i + 1), UserRole.STAFF));
+        }
+
+        log.info("[DataSeeder] 角色就绪：user（{} 个客户账号，本次新增 {}）/ staff（{}）/ admin（{}）/ superadmin（{}）",
+                customers.size(), created, staffAccounts.size(), admin.getUsername(), root.getUsername());
+        return new SeedAccounts(customers, staffAccounts, admin, root);
     }
 
     /** 按 username 幂等创建账号；已存在则直接返回。 */
@@ -423,6 +444,109 @@ public class DataSeeder implements CommandLineRunner {
         return created;
     }
 
+    /**
+     * 初始化服务人员：5 个 STAFF 账号 + 人员档案 + 认证档案 + 排名得分。
+     *
+     * <p>同时修复历史遗留的乱码档案：姓名只有一个或多个 {@code ?} 的人员记录会被改写为中文姓名，
+     * 并重新绑定到独立的 STAFF 账号（此前曾错误绑定到客户账号）。</p>
+     */
+    private int seedStaffMembers(List<SysUser> staffAccounts) {
+        List<Staff> corrupted = new ArrayList<>(staffRepository.findAll().stream()
+                .filter(this::isCorruptedStaff)
+                .toList());
+        int created = 0;
+        int repaired = 0;
+
+        for (int i = 0; i < STAFF_SEEDS.size() && i < staffAccounts.size(); i++) {
+            StaffSeed seed = STAFF_SEEDS.get(i);
+            SysUser account = staffAccounts.get(i);
+            Staff staff = staffRepository.findByUserId(account.getId()).orElse(null);
+            if (staff != null) {
+                Long staffId = staff.getId();
+                corrupted.removeIf(row -> row.getId() != null && row.getId().equals(staffId));
+            }
+
+            boolean fill = false;
+            if (staff == null && !corrupted.isEmpty()) {
+                // 优先改绑历史乱码档案，避免残留脏数据
+                staff = corrupted.remove(0);
+                staff.setUserId(account.getId());
+                fill = true;
+                repaired++;
+            } else if (staff == null) {
+                staff = new Staff();
+                staff.setUserId(account.getId());
+                fill = true;
+                created++;
+            } else if (isCorruptedStaff(staff)) {
+                fill = true;
+                repaired++;
+            }
+
+            if (fill) {
+                applyStaffSeed(staff, seed, account);
+                staffRepository.save(staff);
+            }
+            seedStaffProfile(account.getId());
+            seedStaffScore(account.getId(), seed);
+        }
+
+        log.info("[DataSeeder] 服务人员就绪：账号 {} 个，本次新增档案 {} 条、修复乱码档案 {} 条，排名得分已就绪",
+                staffAccounts.size(), created, repaired);
+        return created;
+    }
+
+    /** 姓名缺失或为纯问号的历史脏数据。 */
+    private boolean isCorruptedStaff(Staff staff) {
+        String name = staff.getName();
+        return name == null || name.isBlank() || name.chars().allMatch(ch -> ch == '?' || Character.isWhitespace(ch));
+    }
+
+    private void applyStaffSeed(Staff staff, StaffSeed seed, SysUser account) {
+        staff.setName(seed.name());
+        staff.setGender(seed.gender());
+        staff.setPhone(seed.phone());
+        staff.setServiceType(seed.serviceType());
+        staff.setYearsOfExperience(seed.yearsOfExperience());
+        staff.setRating(seed.rating());
+        staff.setServedCount(seed.servedCount());
+        staff.setStatus(StaffStatus.IDLE);
+        staff.setBlockedFlag(Boolean.FALSE);
+        staff.setBlockedReason(null);
+        staff.setHireDate(LocalDate.now().minusYears(seed.yearsOfExperience()));
+        staff.setIntro(seed.intro());
+    }
+
+    private void seedStaffProfile(Long userId) {
+        if (staffProfileRepository.existsByUserId(userId)) {
+            return;
+        }
+        StaffProfile profile = new StaffProfile();
+        profile.setUserId(userId);
+        profile.setIdentityVerified(Boolean.TRUE);
+        profile.setQualificationVerified(Boolean.TRUE);
+        staffProfileRepository.save(profile);
+    }
+
+    /** 排名得分：等级与分项明细同 StaffScoreCalculator 输出结构，便于管理端直接查看。 */
+    private void seedStaffScore(Long userId, StaffSeed seed) {
+        if (staffScoreRepository.existsByUserId(userId)) {
+            return;
+        }
+        StaffScore score = new StaffScore();
+        score.setUserId(userId);
+        score.setScore(seed.score());
+        score.setLevel(seed.level());
+        score.setFrozen(Boolean.FALSE);
+        score.setDetailJson(String.format(Locale.ROOT,
+                "{\"bayesRating\":%s,\"ratingScore\":%s,\"volumeScore\":%s,\"qualificationScore\":100.00,"
+                        + "\"cancellationScore\":100.00,\"reportScore\":100.00,\"completedOrders\":%d,"
+                        + "\"cancelledOrders\":0,\"cancellationRate\":0.00,\"cancellationPenalty\":0.00,"
+                        + "\"reportCount\":0,\"reportRate\":0.00,\"reportPenalty\":0.00,\"rawScore\":%s}",
+                seed.rating(), seed.ratingScore(), seed.volumeScore(), seed.servedCount(), seed.score()));
+        staffScoreRepository.save(score);
+    }
+
     /** 按状态补齐时间线字段，让 5 种状态的数据都自洽。 */
     private void applyStatusTimeline(ServiceOrder order, OrderStatus status,
                                      LocalDateTime serviceStart, LocalDateTime now) {
@@ -466,8 +590,32 @@ public class DataSeeder implements CommandLineRunner {
     private record ItemSeed(String name, String summary, int priceFen, String unit, int durationMinutes) {
     }
 
-    private record SeedAccounts(List<SysUser> customers, SysUser admin, SysUser root) {
+    private record SeedAccounts(List<SysUser> customers, List<SysUser> staff, SysUser admin, SysUser root) {
     }
+
+    private record StaffSeed(String username, String phone, String name, Gender gender, String serviceType,
+                             int yearsOfExperience, BigDecimal rating, int servedCount, String intro,
+                             BigDecimal score, ScoreLevel level,
+                             BigDecimal ratingScore, BigDecimal volumeScore) {
+    }
+
+    /** 5 名虚构服务人员：账号 staff01 - staff05，密码与其它测试账号一致。 */
+    private static final List<StaffSeed> STAFF_SEEDS = List.of(
+            new StaffSeed("staff01", "13800000101", "王秀兰", Gender.FEMALE, "日常保洁,深度保洁", 6,
+                    new BigDecimal("4.92"), 218, "八年家政经验，擅长日常保洁与深度清洁，服务细致耐心。",
+                    new BigDecimal("92.40"), ScoreLevel.EXCELLENT, new BigDecimal("4.90"), new BigDecimal("96.00")),
+            new StaffSeed("staff02", "13800000102", "李国强", Gender.MALE, "家电清洗,家电维修", 8,
+                    new BigDecimal("4.85"), 305, "持证家电维修技师，擅长空调、洗衣机、油烟机清洗与检修。",
+                    new BigDecimal("88.60"), ScoreLevel.EXCELLENT, new BigDecimal("4.82"), new BigDecimal("100.00")),
+            new StaffSeed("staff03", "13800000103", "赵敏", Gender.FEMALE, "母婴护理,烹饪保姆", 4,
+                    new BigDecimal("4.78"), 96, "持母婴护理证，擅长月子餐与婴幼儿日常照护。",
+                    new BigDecimal("82.75"), ScoreLevel.GOOD, new BigDecimal("4.75"), new BigDecimal("80.00")),
+            new StaffSeed("staff04", "13800000104", "陈志远", Gender.MALE, "搬家搬运,管道疏通", 3,
+                    new BigDecimal("4.55"), 64, "搬家与管道疏通经验丰富，工具齐全，准时上门。",
+                    new BigDecimal("74.30"), ScoreLevel.GOOD, new BigDecimal("4.50"), new BigDecimal("70.00")),
+            new StaffSeed("staff05", "13800000105", "周小慧", Gender.FEMALE, "养老陪护,烹饪保姆", 2,
+                    new BigDecimal("4.20"), 18, "新入驻服务人员，擅长老人陪护与家常菜烹饪。",
+                    new BigDecimal("66.90"), ScoreLevel.PASS, new BigDecimal("4.10"), new BigDecimal("45.00")));
 
     private record PermissionSeed(String code, String name, String module, String type, String description) {
     }
