@@ -16,6 +16,8 @@ import com.homeservice.repository.StaffRepository;
 import com.homeservice.security.AuthUser;
 import com.homeservice.service.ItemStatusMachine.ItemAction;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +40,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class ItemWorkflowService {
 
+    private static final Logger log = LoggerFactory.getLogger(ItemWorkflowService.class);
     private static final String TARGET_TYPE = "SERVICE_ITEM";
 
     private final ServiceItemRepository itemRepository;
@@ -121,6 +124,7 @@ public class ItemWorkflowService {
         item.setReviewedBy(operator.id());
         ServiceItem saved = itemRepository.save(item);
         auditLogService.record(operator, "ITEM", "AUDIT", TARGET_TYPE, id, "审核通过");
+        log.info("item approved: itemId={}, operatorId={}", id, operator.id());
         return ItemResponse.from(saved, categoryName(saved.getCategoryId()));
     }
 
@@ -134,6 +138,7 @@ public class ItemWorkflowService {
         item.setReviewedBy(operator.id());
         ServiceItem saved = itemRepository.save(item);
         auditLogService.record(operator, "ITEM", "AUDIT", TARGET_TYPE, id, "审核驳回：" + reason.trim());
+        log.info("item rejected: itemId={}, operatorId={}", id, operator.id());
         return ItemResponse.from(saved, categoryName(saved.getCategoryId()));
     }
 

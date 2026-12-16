@@ -29,6 +29,8 @@ import com.homeservice.security.AuthUser;
 import com.homeservice.service.ItemStatusMachine.StaffAction;
 import com.homeservice.service.ServiceOrderStatusMachine.Action;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -54,6 +56,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ServiceOrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(ServiceOrderService.class);
 
     private static final DateTimeFormatter ORDER_NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     /** 进行中订单：同一客户对同一项目不允许重复。 */
@@ -208,6 +212,8 @@ public class ServiceOrderService {
         ServiceOrder saved = orderRepository.save(order);
         writeLog(saved, OrderAction.CONFIRM, from, OrderStatus.CONFIRMED,
                 operatorType(operator), operator.id(), null);
+        log.info("order confirmed: orderId={}, orderNo={}, operatorId={}",
+                saved.getId(), saved.getOrderNo(), operator.id());
         notificationService.send(saved.getUserId(), "订单已确认",
                 "订单 " + saved.getOrderNo() + " 已确认，请按时在家等候。", NotificationType.ORDER);
         return OrderResponse.from(saved, staff == null ? null : staff.getName());
@@ -229,6 +235,8 @@ public class ServiceOrderService {
         ServiceOrder saved = orderRepository.save(order);
         writeLog(saved, OrderAction.REJECT, from, OrderStatus.REJECTED,
                 operatorType(operator), operator.id(), trimmed);
+        log.info("order rejected: orderId={}, orderNo={}, operatorId={}",
+                saved.getId(), saved.getOrderNo(), operator.id());
         notificationService.send(saved.getUserId(), "订单已拒绝",
                 "订单 " + saved.getOrderNo() + " 已被拒绝：" + trimmed, NotificationType.ORDER);
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
@@ -255,6 +263,8 @@ public class ServiceOrderService {
         ServiceOrder saved = orderRepository.save(order);
         writeLog(saved, OrderAction.CANCEL, from, OrderStatus.CANCELLED,
                 operatorType(operator), operator.id(), saved.getCancelReason());
+        log.info("order cancelled: orderId={}, orderNo={}, from={}, operatorId={}",
+                saved.getId(), saved.getOrderNo(), from, operator.id());
         notificationService.send(saved.getUserId(), "订单已取消",
                 "订单 " + saved.getOrderNo() + " 已取消。", NotificationType.ORDER);
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
@@ -283,6 +293,8 @@ public class ServiceOrderService {
         ServiceOrder saved = orderRepository.save(order);
         writeLog(saved, OrderAction.COMPLETE, from, OrderStatus.COMPLETED,
                 operatorType(operator), operator.id(), null);
+        log.info("order completed: orderId={}, orderNo={}, operatorId={}",
+                saved.getId(), saved.getOrderNo(), operator.id());
         notificationService.send(saved.getUserId(), "订单已完成",
                 "订单 " + saved.getOrderNo() + " 已完成，感谢使用。", NotificationType.ORDER);
         // 订单完成影响成交数与取消率，触发对应服务人员评分重算。

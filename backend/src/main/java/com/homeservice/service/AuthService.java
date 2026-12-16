@@ -18,6 +18,8 @@ import com.homeservice.security.JwtService;
 import com.homeservice.security.PermissionCatalog;
 import com.homeservice.security.TokenBlacklist;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -33,6 +35,12 @@ import java.util.List;
 @Profile("!standalone")
 @RequiredArgsConstructor
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+    /** 连续登录失败上限，达到后锁定账号。 */
+    private static final int MAX_LOGIN_FAILURES = 5;
+    /** 账号锁定分钟数。 */
+    private static final long LOCK_MINUTES = 10;
 
     private final SysUserRepository userRepository;
     private final SysPermissionRepository permissionRepository;
@@ -69,24 +77,61 @@ public class AuthService {
         }
     }
 
-    @Transactional
+    /**
+     * 登录：失败统一返回 20001 不暴露具体原因；密码连续错误 5 次锁定 10 分钟。
+     * 失败时需要提交失败次数，因此对 BizException 不回滚事务。
+     */
+    @Transactional(noRollbackFor = BizException.class)
     public LoginResponse login(LoginRequest request) {
         String account = request.account().trim();
         SysUser user = userRepository.findByUsernameOrPhone(account, account).orElse(null);
-        // 账号不存在、密码错误、状态非 ACTIVE（BLOCKED 即 banned）统一提示，避免账号枚举
-        if (user == null || !passwordEncoder.matches(request.password(), user.getPassword())
-                || user.getStatus() != UserStatus.ACTIVE) {
-            throw new BizException(20001, "手机号或密码错误", HttpStatus.UNAUTHORIZED);
+        if (user == null) {
+            log.warn("login failed: account not found");
+            throw loginFailed();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            log.warn("login rejected: account locked, userId={}", user.getId());
+            throw loginFailed();
+        }
+        boolean passwordMatches = passwordEncoder.matches(request.password(), user.getPassword());
+        if (!passwordMatches) {
+            recordLoginFailure(user, now);
+            log.warn("login failed: bad credentials, userId={}", user.getId());
+            throw loginFailed();
+        }
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            log.warn("login failed: account not active, userId={}", user.getId());
+            throw loginFailed();
         }
 
-        user.setLastLoginAt(LocalDateTime.now());
+        user.setLoginFailCount(0);
+        user.setLockedUntil(null);
+        user.setLastLoginAt(now);
         userRepository.save(user);
 
         String loginName = user.getUsername() != null ? user.getUsername() : user.getPhone();
         JwtService.IssuedToken issued = jwtService.issue(user.getId(), loginName, user.getRole());
+        log.info("login success: userId={}, role={}", user.getId(), user.getRole());
         return new LoginResponse(issued.token(), "Bearer", jwtService.expirationSeconds(),
                 issued.expiresAt().toString(), user.getId(), user.getUsername(), user.getNickname(),
                 user.getRole(), resolvePermissions(user));
+    }
+
+    private void recordLoginFailure(SysUser user, LocalDateTime now) {
+        int failures = (user.getLoginFailCount() == null ? 0 : user.getLoginFailCount()) + 1;
+        if (failures >= MAX_LOGIN_FAILURES) {
+            user.setLoginFailCount(0);
+            user.setLockedUntil(now.plusMinutes(LOCK_MINUTES));
+        } else {
+            user.setLoginFailCount(failures);
+            user.setLockedUntil(null);
+        }
+        userRepository.save(user);
+    }
+
+    private BizException loginFailed() {
+        return new BizException(20001, "手机号或密码错误", HttpStatus.UNAUTHORIZED);
     }
 
     @Transactional(readOnly = true)
