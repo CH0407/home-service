@@ -2,6 +2,20 @@
 
 本项目所有重要变更均记录在此文件，格式参考 Keep a Changelog。
 
+## [0.8.0] - 2026-12-16
+
+### Added
+- 登录失败锁定：同一账号连续 5 次密码错误锁定 10 分钟（`V12__login_lockout.sql`，`sys_user.login_fail_count` / `locked_until`），成功登录清零。
+- 安全响应头：`X-Content-Type-Options`、`X-Frame-Options`、`Content-Security-Policy`、`Referrer-Policy`、`HSTS`。
+- `RequestSizeLimitFilter`：普通请求体限制 100KB（返回 413 / 10001），图片上传保留 2MB。
+- `RequestIdFilter`：生成 `requestId` 写入 MDC 与响应头 `X-Request-Id`；新增 `logback-spring.xml` 统一日志格式。
+- JaCoCo 覆盖率报告（`mvn clean test jacoco:report`），新增安全加固与 5 个 Service 单元测试，共 48 条。
+- 新增 `docs/06-测试报告.md`。
+
+### Changed
+- 登录成功/失败、项目审核、订单确认/完成/拒绝/取消等关键操作补充结构化日志；越权访问记录 warn 日志。
+- 管理员拒绝访问日志不包含敏感参数。
+
 ## [0.7.1] - 2026-12-16
 
 ### Added

@@ -51,6 +51,14 @@ public class SysUser extends BaseEntity {
     @Column(name = "session_version", nullable = false)
     private Long sessionVersion = 0L;
 
+    /** 连续登录失败次数，达到阈值后锁定账号。 */
+    @Column(name = "login_fail_count", nullable = false)
+    private Integer loginFailCount = 0;
+
+    /** 登录锁定截止时间，空表示未锁定。 */
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
+
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 }
