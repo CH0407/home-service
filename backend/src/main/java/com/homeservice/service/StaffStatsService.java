@@ -3,6 +3,7 @@ package com.homeservice.service;
 import com.homeservice.common.BizException;
 import com.homeservice.entity.Evaluation;
 import com.homeservice.entity.EvaluationReport;
+import com.homeservice.entity.RankingConfig;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffProfile;
@@ -11,6 +12,7 @@ import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ReportStatus;
 import com.homeservice.repository.EvaluationReportRepository;
 import com.homeservice.repository.EvaluationRepository;
+import com.homeservice.repository.RankingConfigRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffProfileRepository;
 import com.homeservice.repository.StaffRepository;
@@ -59,12 +61,10 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class StaffStatsService {
 
-    /** 同一客户对同一服务人员最多计入的完成订单数。 */
-    private static final int MAX_ORDERS_PER_CUSTOMER = 3;
-    /** 新客户判定天数：注册不足该天数时评价按半权计入。 */
-    private static final int NEW_CUSTOMER_DAYS = 7;
-    /** 新客户评价权重。 */
-    private static final double NEW_CUSTOMER_WEIGHT = 0.5;
+    /** 防刷参数默认值：可被 ranking_config 中同名键覆盖。 */
+    private static final int DEFAULT_MAX_ORDERS_PER_CUSTOMER = 3;
+    private static final int DEFAULT_NEW_CUSTOMER_DAYS = 7;
+    private static final double DEFAULT_NEW_CUSTOMER_WEIGHT = 0.5;
 
     private final StaffRepository staffRepository;
     private final StaffProfileRepository staffProfileRepository;
@@ -72,6 +72,7 @@ public class StaffStatsService {
     private final EvaluationRepository evaluationRepository;
     private final EvaluationReportRepository reportRepository;
     private final SysUserRepository userRepository;
+    private final RankingConfigRepository configRepository;
 
     /** 按服务人员账号汇总统计。 */
     public StaffStats collect(Long userId) {
@@ -88,11 +89,12 @@ public class StaffStatsService {
     }
 
     private StaffStats collect(Staff staff) {
-        List<ServiceOrder> countedOrders = countableCompletedOrders(staff.getId());
+        AntiCheatConfig antiCheat = loadAntiCheatConfig();
+        List<ServiceOrder> countedOrders = countableCompletedOrders(staff.getId(), antiCheat.maxOrdersPerCustomer());
         int cancelledOrders = (int) orderRepository.countByStaffIdAndStatus(staff.getId(), OrderStatus.CANCELLED);
 
         Set<Long> excludedEvaluationIds = validReportedEvaluationIds(staff.getId());
-        double[] rating = weightedRating(countedOrders, excludedEvaluationIds);
+        double[] rating = weightedRating(countedOrders, excludedEvaluationIds, antiCheat);
 
         int reportCount = (int) reportRepository.countByStaffIdAndStatus(staff.getId(), ReportStatus.VALID);
         double qualificationScore = qualificationScore(staff.getUserId());
@@ -101,19 +103,56 @@ public class StaffStatsService {
                 rating[1], rating[0], qualificationScore, reportCount);
     }
 
-    /** 防刷规则 1：同一客户只保留最早的 3 个已完成订单。 */
-    private List<ServiceOrder> countableCompletedOrders(Long staffId) {
+    /** 防刷规则 1：同一客户只保留最早的 maxOrdersPerCustomer 个已完成订单。 */
+    private List<ServiceOrder> countableCompletedOrders(Long staffId, int maxOrdersPerCustomer) {
         List<ServiceOrder> completed = orderRepository.findByStaffIdAndStatusOrderByCompletedAtAscIdAsc(
                 staffId, OrderStatus.COMPLETED);
         Map<Long, Integer> perCustomer = new HashMap<>();
         List<ServiceOrder> counted = new ArrayList<>();
         for (ServiceOrder order : completed) {
             int seen = perCustomer.merge(order.getUserId(), 1, Integer::sum);
-            if (seen <= MAX_ORDERS_PER_CUSTOMER) {
+            if (seen <= maxOrdersPerCustomer) {
                 counted.add(order);
             }
         }
         return counted;
+    }
+
+    /** 读取防刷参数，缺失或非法时回退默认值。 */
+    private AntiCheatConfig loadAntiCheatConfig() {
+        int maxOrders = DEFAULT_MAX_ORDERS_PER_CUSTOMER;
+        int newCustomerDays = DEFAULT_NEW_CUSTOMER_DAYS;
+        double newCustomerWeight = DEFAULT_NEW_CUSTOMER_WEIGHT;
+        for (RankingConfig config : configRepository.findAll()) {
+            String key = config.getConfigKey();
+            String value = config.getConfigValue();
+            if (value == null || value.isBlank()) {
+                continue;
+            }
+            try {
+                switch (key) {
+                    case "max_orders_per_customer" -> maxOrders = Math.max(1, Integer.parseInt(value.trim()));
+                    case "new_customer_days" -> newCustomerDays = Math.max(0, Integer.parseInt(value.trim()));
+                    case "new_customer_weight" -> newCustomerWeight = clampWeight(Double.parseDouble(value.trim()));
+                    default -> {
+                        // 其他参数与本服务无关
+                    }
+                }
+            } catch (NumberFormatException ignored) {
+                // 非法值回退默认值
+            }
+        }
+        return new AntiCheatConfig(maxOrders, newCustomerDays, newCustomerWeight);
+    }
+
+    private double clampWeight(double value) {
+        if (!Double.isFinite(value) || value < 0) {
+            return 0;
+        }
+        return Math.min(1, value);
+    }
+
+    private record AntiCheatConfig(int maxOrdersPerCustomer, int newCustomerDays, double newCustomerWeight) {
     }
 
     /** 防刷规则 3：举报成立的评价从统计中剔除。 */
@@ -131,7 +170,8 @@ public class StaffStatsService {
      *
      * @return 数组 [ratingSum, reviewCount]
      */
-    private double[] weightedRating(List<ServiceOrder> countedOrders, Set<Long> excludedEvaluationIds) {
+    private double[] weightedRating(List<ServiceOrder> countedOrders, Set<Long> excludedEvaluationIds,
+                                    AntiCheatConfig antiCheat) {
         if (countedOrders.isEmpty()) {
             return new double[]{0, 0};
         }
@@ -156,20 +196,20 @@ public class StaffStatsService {
             if (excludedEvaluationIds.contains(evaluation.getId())) {
                 continue;
             }
-            double weight = evaluationWeight(customers.get(evaluation.getUserId()), evaluation.getCreatedAt());
+            double weight = evaluationWeight(customers.get(evaluation.getUserId()), evaluation.getCreatedAt(), antiCheat);
             ratingSum += weight * evaluation.getRating();
             reviewCount += weight;
         }
         return new double[]{ratingSum, reviewCount};
     }
 
-    /** 防刷规则 2：评价时客户注册不足 7 天，按半权计入。 */
-    private double evaluationWeight(SysUser customer, LocalDateTime evaluatedAt) {
+    /** 防刷规则 2：评价时客户注册不足 newCustomerDays 天，按 newCustomerWeight 计入。 */
+    private double evaluationWeight(SysUser customer, LocalDateTime evaluatedAt, AntiCheatConfig antiCheat) {
         if (customer == null || customer.getCreatedAt() == null || evaluatedAt == null) {
             return 1.0;
         }
         long registeredDays = Duration.between(customer.getCreatedAt(), evaluatedAt).toDays();
-        return registeredDays < NEW_CUSTOMER_DAYS ? NEW_CUSTOMER_WEIGHT : 1.0;
+        return registeredDays < antiCheat.newCustomerDays() ? antiCheat.newCustomerWeight() : 1.0;
     }
 
     /** 资质分：已核验记 100，未核验记 0（docs/10 的证书分级待证书表落地后再细化）。 */

@@ -27,9 +27,10 @@ public class StaffController {
             @RequestParam(required = false) StaffStatus status,
             @RequestParam(required = false) String serviceType,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String sort,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
-        return ApiResponse.ok(staffService.listPublic(status, serviceType, keyword, page, pageSize));
+        return ApiResponse.ok(staffService.listPublic(status, serviceType, keyword, sort, page, pageSize));
     }
 
     @GetMapping("/staff/{id}")

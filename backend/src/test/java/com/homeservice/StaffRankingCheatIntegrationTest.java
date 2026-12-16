@@ -1,8 +1,10 @@
 package com.homeservice;
 
+import com.homeservice.entity.RankingConfig;
 import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.UserRole;
+import com.homeservice.repository.RankingConfigRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffScoreRepository;
 import com.homeservice.security.JwtService;
@@ -74,6 +76,9 @@ class StaffRankingCheatIntegrationTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private RankingConfigRepository rankingConfigRepository;
 
     @Test
     @DisplayName("1. 互相下单 10 单并互评：A 的成交只按最早 3 单计算")
@@ -155,6 +160,34 @@ class StaffRankingCheatIntegrationTest {
         assertEquals(85.0, number(detail, "reportScore") / 0.10, 1e-6, "举报控制维度应为 85");
         StaffScore score = scoreRepository.findByUserId(fixture.staffUser().getId()).orElseThrow();
         assertEquals(0, score.getScore().compareTo(new BigDecimal("54.0")));
+    }
+
+    @Test
+    @DisplayName("5. 防刷参数可配置：max_orders_per_customer=1 时互刷只计 1 单")
+    void antiCheatConfig_maxOrdersPerCustomerIsConfigurable() {
+        updateConfig("max_orders_per_customer", "1");
+        MutualOrderFixture fixture = data.buildMutualOrderScenario(10);
+
+        StaffStats stats = statsService.collect(fixture.staffUserA().getId());
+        assertEquals(1, stats.completedOrders(), "配置为 1 后同一客户只应计入 1 单");
+        assertEquals(1.0, stats.reviewCount(), 1e-6);
+    }
+
+    @Test
+    @DisplayName("6. 防刷参数可配置：new_customer_weight=1 时新客评价按全权计入")
+    void antiCheatConfig_newCustomerWeightIsConfigurable() {
+        updateConfig("new_customer_weight", "1");
+        NewCustomerReviewFixture fixture = data.buildNewCustomerReviewScenario(20);
+
+        StaffStats stats = statsService.collect(fixture.staffUser().getId());
+        assertEquals(20.0, stats.reviewCount(), 1e-6, "配置为 1 后新客评价按全权计入");
+        assertEquals(100.0, stats.ratingSum(), 1e-6);
+    }
+
+    private void updateConfig(String key, String value) {
+        RankingConfig config = rankingConfigRepository.findById(key).orElseThrow();
+        config.setConfigValue(value);
+        rankingConfigRepository.save(config);
     }
 
     private Map<String, Object> detailOf(Long userId) {

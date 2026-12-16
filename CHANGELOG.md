@@ -2,6 +2,20 @@
 
 本项目所有重要变更均记录在此文件，格式参考 Keep a Changelog。
 
+## [0.7.1] - 2026-12-16
+
+### Added
+- 服务人员公开列表 `GET /api/v1/staff` 支持 `sort=rank`（默认按排名降序）与 `sort=default`（id 倒序回退），响应增加 `level` / `levelLabel`，不返回原始分数。
+- 防刷参数改为 `ranking_config` 可配置：`max_orders_per_customer`、`new_customer_days`、`new_customer_weight`（新增 `V11__ranking_config_more.sql` 增量迁移）。
+
+### Changed
+- `docs/10-服务人员权重排名规则.md` 收敛为 v1.1 五维模型，与实现保持一致；原 Q/R/A/P、快照、cohort、新人池、申诉、证书分级列为 P1。
+- 前端服务人员列表支持按排名/默认排序切换，并展示等级徽章。
+
+### Tests
+- 新增 `StaffListRankingApiTest`（默认排序、default 回退、冻结处理、非法参数、详情展示）。
+- `StaffRankingCheatIntegrationTest` 补充防刷参数可配置用例（共 6 条）。
+
 ## [Unreleased]
 
 ### Added

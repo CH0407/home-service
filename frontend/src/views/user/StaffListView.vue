@@ -6,7 +6,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
 import { listStaff, listAdminStaff, deleteStaff } from '@/api/staff'
-import { GENDER, SERVICE_TYPES, STAFF_STATUS } from '@/utils/constants'
+import { GENDER, SCORE_LEVEL, SERVICE_TYPES, STAFF_STATUS } from '@/utils/constants'
 
 /** 服务人员列表：对应旧版 staff/list.html（筛选 + 分页 + 行内删除） */
 const route = useRoute()
@@ -17,6 +17,7 @@ const { rows, total, loading, query, load, search, reset, changePage } = useList
   keyword: '',
   serviceType: '',
   status: '',
+  sort: 'rank',
 })
 
 async function remove(row) {
@@ -55,6 +56,12 @@ onMounted(load)
             <el-option v-for="(v, k) in STAFF_STATUS" :key="k" :label="v.text" :value="k" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="!isAdmin" label="排序">
+          <el-select v-model="query.sort" style="width: 130px" @change="search">
+            <el-option label="综合排名" value="rank" />
+            <el-option label="默认排序" value="default" />
+          </el-select>
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="search">查询</el-button>
           <el-button @click="reset">重置</el-button>
@@ -69,6 +76,12 @@ onMounted(load)
         <el-table-column prop="phone" label="电话" width="130" />
         <el-table-column prop="serviceType" label="服务类型" min-width="140" />
         <el-table-column prop="yearsOfExperience" label="从业年限" width="100" />
+        <el-table-column v-if="!isAdmin" label="等级" width="100">
+          <template #default="{ row }">
+            <StatusTag v-if="row.level" :dict="SCORE_LEVEL" :code="row.level" />
+            <span v-else>暂无</span>
+          </template>
+        </el-table-column>
         <el-table-column label="评分" width="80">
           <template #default="{ row }">{{ row.rating ?? '暂无' }}</template>
         </el-table-column>

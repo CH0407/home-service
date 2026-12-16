@@ -6,10 +6,12 @@ import com.homeservice.common.PageSupport;
 import com.homeservice.dto.request.StaffRequest;
 import com.homeservice.dto.response.StaffResponse;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.StaffStatus;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffScoreRepository;
 import com.homeservice.repository.SysUserRepository;
 import com.homeservice.service.ItemStatusMachine.StaffAction;
 import lombok.RequiredArgsConstructor;
@@ -22,8 +24,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 服务人员档案。 */
 @Service
@@ -34,26 +40,47 @@ public class StaffService {
 
     private static final List<StaffStatus> PUBLIC_STATUSES =
             List.of(StaffStatus.IDLE, StaffStatus.BOOKED, StaffStatus.SERVED);
+    private static final String SORT_RANK = "rank";
+    private static final String SORT_DEFAULT = "default";
 
     private final StaffRepository staffRepository;
+    private final StaffScoreRepository staffScoreRepository;
     private final SysUserRepository userRepository;
     private final ServiceOrderRepository orderRepository;
     private final ItemStatusMachine statusMachine;
 
+    /**
+     * 公开人员列表：默认按排名分降序（rank），支持 sort=default 回退为 id 倒序。
+     * 冻结或无得分的人员排在已排名人员之后；仅返回等级，不返回原始分数。
+     */
     public PageResult<StaffResponse> listPublic(StaffStatus status, String serviceType, String keyword,
-                                                Integer page, Integer pageSize) {
-        Pageable pageable = PageSupport.of(page, pageSize, Sort.by(Sort.Direction.DESC, "id"));
+                                                String sort, Integer page, Integer pageSize) {
+        String normalizedSort = normalizeSort(sort);
+        Pageable pageable = PageSupport.of(page, pageSize, Sort.unsorted());
         Collection<StaffStatus> statuses;
         if (status == null) {
             statuses = PUBLIC_STATUSES;
         } else if (PUBLIC_STATUSES.contains(status)) {
             statuses = List.of(status);
         } else {
-            return PageResult.from(Page.empty(pageable), StaffResponse::from);
+            return new PageResult<>(List.of(), 0, pageable.getPageNumber() + 1, pageable.getPageSize());
         }
-        Page<Staff> staff = staffRepository.searchPublic(statuses, blankToNull(serviceType),
-                blankToNull(keyword), pageable);
-        return PageResult.from(staff, StaffResponse::from);
+        List<Staff> staffList = new ArrayList<>(staffRepository.searchPublicList(statuses,
+                blankToNull(serviceType), blankToNull(keyword)));
+        Map<Long, StaffScore> scores = loadScores(staffList);
+        if (SORT_DEFAULT.equals(normalizedSort)) {
+            staffList.sort(Comparator.comparing(Staff::getId).reversed());
+        } else {
+            staffList.sort(Comparator
+                    .comparingDouble((Staff staff) -> rankScore(staff, scores)).reversed()
+                    .thenComparing(Staff::getId, Comparator.reverseOrder()));
+        }
+        int from = Math.min(pageable.getPageNumber() * pageable.getPageSize(), staffList.size());
+        int to = Math.min(from + pageable.getPageSize(), staffList.size());
+        List<StaffResponse> records = staffList.subList(from, to).stream()
+                .map(staff -> StaffResponse.from(staff, scores.get(staff.getUserId())))
+                .toList();
+        return new PageResult<>(records, staffList.size(), pageable.getPageNumber() + 1, pageable.getPageSize());
     }
 
     public StaffResponse getPublic(Long id) {
@@ -61,7 +88,40 @@ public class StaffService {
         if (!PUBLIC_STATUSES.contains(staff.getStatus()) || Boolean.TRUE.equals(staff.getBlockedFlag())) {
             throw new BizException(70001, "服务人员不存在", HttpStatus.NOT_FOUND);
         }
-        return StaffResponse.from(staff);
+        StaffScore score = staffScoreRepository.findByUserId(staff.getUserId()).orElse(null);
+        return StaffResponse.from(staff, score);
+    }
+
+    private String normalizeSort(String sort) {
+        if (sort == null || sort.isBlank()) {
+            return SORT_RANK;
+        }
+        String normalized = sort.trim().toLowerCase();
+        if (SORT_RANK.equals(normalized) || SORT_DEFAULT.equals(normalized)) {
+            return normalized;
+        }
+        throw new BizException(10001, "sort 仅支持 rank、default");
+    }
+
+    /** 冻结或无得分人员视作未排名，排序值为 -1，排在所有正常得分之后。 */
+    private double rankScore(Staff staff, Map<Long, StaffScore> scores) {
+        StaffScore score = scores.get(staff.getUserId());
+        if (score == null || Boolean.TRUE.equals(score.getFrozen()) || score.getScore() == null) {
+            return -1;
+        }
+        return score.getScore().doubleValue();
+    }
+
+    private Map<Long, StaffScore> loadScores(List<Staff> staffList) {
+        if (staffList.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> userIds = staffList.stream().map(Staff::getUserId).distinct().toList();
+        Map<Long, StaffScore> scores = new HashMap<>();
+        for (StaffScore score : staffScoreRepository.findByUserIdIn(userIds)) {
+            scores.put(score.getUserId(), score);
+        }
+        return scores;
     }
 
     public PageResult<StaffResponse> listAdmin(StaffStatus status, String serviceType, String keyword,

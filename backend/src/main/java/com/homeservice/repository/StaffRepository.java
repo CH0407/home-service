@@ -39,10 +39,9 @@ public interface StaffRepository extends JpaRepository<Staff, Long> {
                    or lower(s.name) like lower(concat('%', :keyword, '%'))
                    or lower(s.phone) like lower(concat('%', :keyword, '%')))
             """)
-    Page<Staff> searchPublic(@Param("statuses") Collection<StaffStatus> statuses,
-                             @Param("serviceType") String serviceType,
-                             @Param("keyword") String keyword,
-                             Pageable pageable);
+    List<Staff> searchPublicList(@Param("statuses") Collection<StaffStatus> statuses,
+                                 @Param("serviceType") String serviceType,
+                                 @Param("keyword") String keyword);
 
     @Query("""
             select s from Staff s
