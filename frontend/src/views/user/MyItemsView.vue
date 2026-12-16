@@ -170,7 +170,7 @@ onMounted(async () => {
           <template #default="{ row }"><StatusTag :dict="ITEM_STATUS" :code="row.status" /></template>
         </el-table-column>
         <el-table-column prop="rejectReason" label="驳回理由" min-width="150" show-overflow-tooltip />
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="170">
           <template #default="{ row }">
             <template v-if="editable(row)">
               <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
@@ -192,7 +192,7 @@ onMounted(async () => {
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="620px">
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="min(620px, 92vw)">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
         <el-form-item label="项目名称" prop="name">
           <el-input v-model="form.name" maxlength="100" show-word-limit />

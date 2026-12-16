@@ -23,6 +23,10 @@ public class Appointment extends BaseEntity {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    /** 转单后生成的订单 ID（V20），未转单为空。 */
+    @Column(name = "order_id")
+    private Long orderId;
+
     @Column(name = "item_id", nullable = false)
     private Long itemId;
 

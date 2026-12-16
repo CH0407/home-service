@@ -128,15 +128,19 @@ class StaffListRankingApiTest {
     }
 
     @Test
-    @DisplayName("公开列表与详情不返回内部账号 ID userId")
-    void publicEndpoints_shouldNotExposeUserId() throws Exception {
+    @DisplayName("公开列表与详情不返回内部账号 ID userId，手机号脱敏")
+    void publicEndpoints_shouldNotExposeUserIdAndMaskPhone() throws Exception {
         mockMvc.perform(get("/api/v1/staff").param("keyword", keyword))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.records[0].userId").doesNotExist());
+                .andExpect(jsonPath("$.data.records[0].userId").doesNotExist())
+                .andExpect(jsonPath("$.data.records[0].phone")
+                        .value(org.hamcrest.Matchers.matchesPattern("\\d{3}\\*{4}\\d{4}")));
 
         mockMvc.perform(get("/api/v1/staff/{id}", high.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.userId").doesNotExist());
+                .andExpect(jsonPath("$.data.userId").doesNotExist())
+                .andExpect(jsonPath("$.data.phone")
+                        .value(org.hamcrest.Matchers.matchesPattern("\\d{3}\\*{4}\\d{4}")));
     }
 
     private Staff createStaff(String title, int index) {

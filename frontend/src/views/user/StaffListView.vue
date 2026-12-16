@@ -44,7 +44,12 @@ onMounted(load)
     <el-card shadow="never" class="card">
       <el-form :inline="true" :model="query" class="filters" @submit.prevent="search">
         <el-form-item label="关键词">
-          <el-input v-model="query.keyword" placeholder="姓名 / 电话" clearable style="width: 180px" />
+          <el-input
+            v-model="query.keyword"
+            :placeholder="isAdmin ? '姓名 / 电话' : '姓名'"
+            clearable
+            style="width: 180px"
+          />
         </el-form-item>
         <el-form-item label="服务类型">
           <el-select v-model="query.serviceType" placeholder="全部" clearable style="width: 150px">
@@ -73,7 +78,7 @@ onMounted(load)
         <el-table-column label="性别" width="80">
           <template #default="{ row }"><StatusTag :dict="GENDER" :code="row.gender" /></template>
         </el-table-column>
-        <el-table-column prop="phone" label="电话" width="130" />
+        <el-table-column v-if="isAdmin" prop="phone" label="电话" width="130" />
         <el-table-column prop="serviceType" label="服务类型" min-width="140" />
         <el-table-column prop="yearsOfExperience" label="从业年限" width="100" />
         <el-table-column v-if="!isAdmin" label="等级" width="100">

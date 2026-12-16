@@ -59,7 +59,7 @@ class OrderExtrasApiTest {
     }
 
     @Test
-    @DisplayName("取消试算：待确认订单可取消且取消费为 0")
+    @DisplayName("取消试算：未支付的待确认订单可取消、取消费 0、无可退金额")
     void cancelQuote_pending_shouldBeCancellable() throws Exception {
         Long orderId = createOrder(data.tokenCustomer1(), data.staff1().getId());
 
@@ -68,7 +68,7 @@ class OrderExtrasApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.cancellable").value(true))
                 .andExpect(jsonPath("$.data.cancelFeeFen").value(0))
-                .andExpect(jsonPath("$.data.refundableFen").value(10000));
+                .andExpect(jsonPath("$.data.refundableFen").value(0));
     }
 
     @Test
@@ -170,6 +170,11 @@ class OrderExtrasApiTest {
     @DisplayName("评价：已完成订单可评一次，重复评价返回 140001")
     void evaluation_completedOrder_shouldCreateOnce() throws Exception {
         Long orderId = confirmedOrder();
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
+                .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
                         .header(AUTH, bearer(data.tokenCustomer1())))
                 .andExpect(status().isOk());

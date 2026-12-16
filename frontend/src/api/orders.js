@@ -28,8 +28,23 @@ export function cancelOrder(id, payload) {
     return request.post(`/v1/orders/${id}/cancellations`, payload)
 }
 
+/** 取消试算：返回是否可取消、取消费、预计退款与规则说明 */
+export function getCancelQuote(id) {
+    return request.get(`/v1/orders/${id}/cancellation-quote`)
+}
+
+/** 客户查看本人订单的退款记录 */
+export function listOrderRefunds(id) {
+    return request.get(`/v1/orders/${id}/refunds`)
+}
+
 export function completeOrder(id) {
     return request.post(`/v1/orders/${id}/completion`)
+}
+
+/** 开始服务：必须上传 1-3 张现场照片，成功后订单进入「服务中」 */
+export function startOrder(id, photos) {
+    return request.post(`/v1/orders/${id}/start`, { photos })
 }
 
 export function rescheduleOrder(id, serviceStartAt) {

@@ -73,6 +73,14 @@ public class ServiceOrder extends BaseEntity {
     @Column(name = "accepted_at")
     private LocalDateTime acceptedAt;
 
+    /** 开始服务时间：进入「服务中」时写入。 */
+    @Column(name = "started_at")
+    private LocalDateTime startedAt;
+
+    /** 开始服务现场照片 URL 列表（JSON 数组，1-3 张）。 */
+    @Column(name = "service_photos", length = 1000)
+    private String servicePhotos;
+
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 

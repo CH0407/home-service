@@ -7,7 +7,9 @@ import com.homeservice.entity.OrderPayment;
 import com.homeservice.entity.OrderRefund;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.enums.PaymentStatus;
+import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.RefundStatus;
+import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.OrderRefundRepository;
 import com.homeservice.repository.ServiceOrderRepository;
@@ -35,6 +37,7 @@ public class RefundService {
     private final ServiceOrderRepository orderRepository;
     private final OrderPaymentRepository paymentRepository;
     private final OrderRefundRepository refundRepository;
+    private final AuditLogService auditLogService;
 
     public List<RefundResponse> list(Long orderId) {
         requireOrder(orderId);
@@ -43,11 +46,25 @@ public class RefundService {
                 .toList();
     }
 
+    /** 客户查看本人订单的退款记录；管理员可查看全部。 */
+    public List<RefundResponse> listForCustomer(AuthUser operator, Long orderId) {
+        ServiceOrder order = requireOrder(orderId);
+        boolean admin = operator.role() == UserRole.ADMIN || operator.role() == UserRole.SUPER_ADMIN;
+        if (!admin && !order.getUserId().equals(operator.id())) {
+            throw new BizException(80005, "无权查看该订单退款记录", HttpStatus.FORBIDDEN);
+        }
+        return list(orderId);
+    }
+
     /** 退款：锁订单行后校验可退余额，避免并发退款超额。 */
     @Transactional
     public RefundResponse create(AuthUser operator, Long orderId, RefundCreateRequest request) {
         ServiceOrder order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new BizException(80001, "订单不存在", HttpStatus.NOT_FOUND));
+        // 已完成订单只走客服投诉补偿，不再支持任何形式的退款（含部分退款）
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            throw new BizException(80002, "已完成订单不支持退款，请通过客服投诉处理", HttpStatus.CONFLICT);
+        }
         OrderPayment payment = paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
                 .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
                 .findFirst()
@@ -72,6 +89,8 @@ public class RefundService {
 
         order.setRefundedFen(refunded + request.amountFen());
         orderRepository.save(order);
+        auditLogService.record(operator, "ORDER", "REFUND", "SERVICE_ORDER", orderId,
+                "退款 " + saved.getAmountFen() + " 分，原因：" + refund.getReason());
         return RefundResponse.from(saved);
     }
 

@@ -43,5 +43,8 @@ public final class PermissionCatalog {
             "order:complete_any",
             "refund:create",
             "refund:view",
-            "evaluation:report_handle");
+            "evaluation:report_handle",
+            "complaint:view",
+            "complaint:handle",
+            "platform:config");
 }

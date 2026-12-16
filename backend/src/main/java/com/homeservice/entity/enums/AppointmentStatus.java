@@ -9,5 +9,7 @@ public enum AppointmentStatus {
     /** 已完成。 */
     COMPLETED,
     /** 已取消。 */
-    CANCELLED
+    CANCELLED,
+    /** 已转订单：已转换为正式订单，终态（V20）。 */
+    CONVERTED
 }

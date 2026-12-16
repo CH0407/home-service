@@ -39,17 +39,25 @@ public record StaffResponse(
         return build(staff, score, true);
     }
 
-    /** 公开接口用：不暴露内部账号 ID。 */
+    /** 公开接口用：不暴露内部账号 ID，手机号脱敏。 */
     public static StaffResponse fromPublic(Staff staff, StaffScore score) {
         return build(staff, score, false);
     }
 
-    private static StaffResponse build(Staff staff, StaffScore score, boolean includeUserId) {
+    private static StaffResponse build(Staff staff, StaffScore score, boolean includeSensitive) {
         ScoreLevel level = score == null || Boolean.TRUE.equals(score.getFrozen()) ? null : score.getLevel();
-        return new StaffResponse(staff.getId(), includeUserId ? staff.getUserId() : null, staff.getName(),
-                staff.getGender(), staff.getPhone(), staff.getServiceType(), staff.getYearsOfExperience(),
+        String phone = includeSensitive ? staff.getPhone() : maskPhone(staff.getPhone());
+        return new StaffResponse(staff.getId(), includeSensitive ? staff.getUserId() : null, staff.getName(),
+                staff.getGender(), phone, staff.getServiceType(), staff.getYearsOfExperience(),
                 staff.getRating(), staff.getServedCount(), staff.getStatus(), staff.getBlockedFlag(),
                 staff.getBlockedReason(), staff.getHireDate(), staff.getIntro(),
                 level, level == null ? null : level.label());
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) {
+            return phone;
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 }

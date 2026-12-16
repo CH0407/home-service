@@ -6,10 +6,13 @@ import com.homeservice.dto.request.OrderCancelRequest;
 import com.homeservice.dto.request.OrderCreateRequest;
 import com.homeservice.dto.request.OrderRejectRequest;
 import com.homeservice.dto.request.OrderRescheduleRequest;
+import com.homeservice.dto.request.OrderStartRequest;
 import com.homeservice.dto.response.CancelQuoteResponse;
 import com.homeservice.dto.response.OrderResponse;
+import com.homeservice.dto.response.RefundResponse;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.security.AuthUser;
+import com.homeservice.service.RefundService;
 import com.homeservice.service.ServiceOrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /** 用户侧订单。 */
 @RestController
 @RequestMapping("/api/v1")
@@ -32,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ServiceOrderApiController {
 
     private final ServiceOrderService orderService;
+    private final RefundService refundService;
 
     @GetMapping("/orders")
     public ApiResponse<PageResult<OrderResponse>> list(
@@ -78,9 +84,22 @@ public class ServiceOrderApiController {
         return ApiResponse.ok(orderService.cancel(user, id, request == null ? null : request.reason()));
     }
 
+    /** 客户查看本人订单的退款记录（取消订单自动退款后可核对金额与状态）。 */
+    @GetMapping("/orders/{id}/refunds")
+    public ApiResponse<List<RefundResponse>> refunds(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return ApiResponse.ok(refundService.listForCustomer(user, id));
+    }
+
     @PostMapping("/orders/{id}/completion")
     public ApiResponse<OrderResponse> complete(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         return ApiResponse.ok(orderService.complete(user, id));
+    }
+
+    /** 开始服务：必须上传 1-3 张现场照片，成功后订单进入「服务中」。 */
+    @PostMapping("/orders/{id}/start")
+    public ApiResponse<OrderResponse> start(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
+                                            @Valid @RequestBody OrderStartRequest request) {
+        return ApiResponse.ok(orderService.start(user, id, request.photos()));
     }
 
     @PatchMapping("/orders/{id}/service-time")

@@ -21,13 +21,38 @@ export const STAFF_STATUS = {
   SERVED: { text: '已成交', type: 'primary' },
 }
 
-/** 订单状态（旧页面：待服务/服务中/已完成/已取消，新版增加待确认/已拒绝） */
+/** 订单状态（旧页面：待服务/服务中/已完成/已取消，新版增加待确认/已拒绝/服务中） */
 export const ORDER_STATUS = {
   PENDING_CONFIRM: { text: '待确认', type: 'warning' },
   CONFIRMED: { text: '已确认', type: 'primary' },
+  IN_SERVICE: { text: '服务中', type: 'warning' },
   COMPLETED: { text: '已完成', type: 'success' },
   CANCELLED: { text: '已取消', type: 'info' },
   REJECTED: { text: '已拒绝', type: 'danger' },
+}
+
+/** 投诉工单状态 */
+export const COMPLAINT_STATUS = {
+  PENDING: { text: '待处理', type: 'warning' },
+  PROCESSING: { text: '处理中', type: 'primary' },
+  RESOLVED: { text: '已解决', type: 'success' },
+  CLOSED: { text: '已关闭', type: 'info' },
+}
+
+/** 投诉类型 */
+export const COMPLAINT_TYPE = {
+  SERVICE_QUALITY: '服务质量',
+  SERVICE_ATTITUDE: '服务态度',
+  LATE_ARRIVAL: '迟到爽约',
+  PRICE_DISPUTE: '费用争议',
+  OTHER: '其他问题',
+}
+
+/** 投诉补偿方式：只走线上红包或优惠券，不提供线下转账 */
+export const COMPENSATION_TYPE = {
+  NONE: '不补偿',
+  RED_PACKET: '现金红包',
+  COUPON: '优惠券',
 }
 
 /** 入驻申请状态（旧页面：待审核/已通过/已驳回） */
@@ -37,12 +62,19 @@ export const APPLICATION_STATUS = {
   REJECTED: { text: '已驳回', type: 'danger' },
 }
 
+/** 结算状态（T+1 生成明细，出款渠道待接入） */
+export const INCOME_STATUS = {
+  PENDING: { text: '待出款', type: 'warning' },
+  SETTLED: { text: '已出款', type: 'success' },
+}
+
 /** 预约单状态（旧页面硬编码：待确认/已确认/已完成/已取消） */
 export const APPOINTMENT_STATUS = {
   PENDING_CONFIRM: { text: '待确认', type: 'warning' },
   CONFIRMED: { text: '已确认', type: 'primary' },
   COMPLETED: { text: '已完成', type: 'success' },
   CANCELLED: { text: '已取消', type: 'info' },
+  CONVERTED: { text: '已转订单', type: 'success' },
 }
 
 /** 服务项目状态 */

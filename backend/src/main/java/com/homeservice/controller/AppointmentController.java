@@ -2,7 +2,9 @@ package com.homeservice.controller;
 
 import com.homeservice.common.ApiResponse;
 import com.homeservice.common.PageResult;
+import com.homeservice.dto.request.AppointmentConvertRequest;
 import com.homeservice.dto.request.AppointmentRequest;
+import com.homeservice.dto.response.AppointmentConvertResponse;
 import com.homeservice.dto.response.AppointmentResponse;
 import com.homeservice.entity.enums.AppointmentStatus;
 import com.homeservice.security.AuthUser;
@@ -65,5 +67,13 @@ public class AppointmentController {
     public ApiResponse<Void> delete(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
         appointmentService.delete(user.id(), id);
         return ApiResponse.ok();
+    }
+
+    /** 预约转订单：可补选项目、可选指派人员，提交后按正常下单规则校验。 */
+    @PostMapping("/appointments/{id}/convert")
+    public ApiResponse<AppointmentConvertResponse> convert(@AuthenticationPrincipal AuthUser user,
+                                                           @PathVariable Long id,
+                                                           @Valid @RequestBody AppointmentConvertRequest request) {
+        return ApiResponse.ok(appointmentService.convert(user, id, request));
     }
 }

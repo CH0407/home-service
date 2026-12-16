@@ -4,8 +4,8 @@
 
 - 仓库地址：<https://gitee.com/chang-hao-0407/home-service>
 - 默认分支：`master`
-- 后端端口：`8080`（`/api/health` 可用）
-- 前端开发端口：`5173`
+- 后端端口：`8081`（`/api/health` 可用，可用环境变量 `SERVER_PORT` 覆盖）
+- 前端开发端口：`5174`
 
 ---
 
@@ -83,7 +83,7 @@ home-service/
 │     └─ test/java/com/homeservice/
 ├─ frontend/                      # 新前端（唯一维护）
 │  ├─ package.json
-│  ├─ vite.config.js              # /api 代理到 8080
+│  ├─ vite.config.js              # /api 代理到 8081
 │  ├─ .env.development            # VITE_USE_MOCK=false
 │  ├─ .env.production             # VITE_USE_MOCK=false
 │  └─ src/
@@ -115,7 +115,7 @@ home-service/
 | JWT 认证 | ✅ | 无状态 JWT + Spring Security 权限校验已接入 |
 | 前端页面与路由 | ✅ | 用户端/管理端页面、路由守卫均已实现 |
 | 前端数据 | ✅ | `.env.development` 中 `VITE_USE_MOCK=false`，走真实后端 |
-| 前后端真实联调 | ✅ | 开发态代理 `/api` → `http://localhost:8080` |
+| 前后端真实联调 | ✅ | 开发态代理 `/api` → `http://localhost:8081` |
 | 生产构建可用性 | ✅ | 需保证后端已启动并配置好数据库与 JWT 密钥 |
 | 旧 Thymeleaf 单体 | 🗄️ | 功能完整但已不再维护，仅作参考 |
 
@@ -167,7 +167,7 @@ $env:JWT_SECRET = "<至少32位的本地开发密钥>"
 验证：
 
 ```powershell
-curl.exe http://localhost:8080/api/health
+curl.exe http://localhost:8081/api/health
 # {"code":0,"message":"ok","data":{"status":"up","time":"..."}}
 ```
 
@@ -181,7 +181,7 @@ npm install
 npm run dev
 ```
 
-访问 <http://localhost:5173>。开发服务器已配置代理：`/api` → `http://localhost:8080`。
+访问 <http://localhost:5174>。开发服务器已配置代理：`/api` → `http://localhost:8081`。
 
 开发态默认 `VITE_USE_MOCK=false`，`/api/v1/**` 走真实后端。只有在 `.env.development` 中临时改为 `true` 时，才会由 `src/mock` 返回假数据。
 
@@ -210,7 +210,7 @@ npm run dev
 
 | 文件 | 作用 |
 | --- | --- |
-| `backend/src/main/resources/application.yml` | 端口 8080；默认 profile `dev`；自动加载 `.env`；JPA `ddl-auto: validate`；Flyway 开启 |
+| `backend/src/main/resources/application.yml` | 端口 8081（可用 `SERVER_PORT` 覆盖）；默认 profile `dev`；自动加载 `.env`；JPA `ddl-auto: validate`；Flyway 开启 |
 | `application-dev.yml` | 连接 MySQL，读取 `MYSQL_*` 环境变量；启用 Flyway 与 JPA 校验 |
 | `application-standalone.yml` | 排除 DataSource / JPA / Flyway 自动配置，仅保留健康检查，需显式激活 |
 

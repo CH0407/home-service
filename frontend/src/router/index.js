@@ -85,6 +85,24 @@ const routes = [
         meta: { title: '我的信用', requiresAuth: true, userOnly: true, roles: ['STAFF'] },
       },
       {
+        path: 'my-incomes',
+        name: 'my-incomes',
+        component: () => import('@/views/user/MyIncomesView.vue'),
+        meta: { title: '我的收入', requiresAuth: true, userOnly: true, roles: ['STAFF'] },
+      },
+      {
+        path: 'my-complaints',
+        name: 'my-complaints',
+        component: () => import('@/views/user/MyComplaintsView.vue'),
+        meta: { title: '我的投诉', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'my-schedule',
+        name: 'my-schedule',
+        component: () => import('@/views/user/StaffScheduleView.vue'),
+        meta: { title: '我的排班', requiresAuth: true, userOnly: true, roles: ['STAFF'] },
+      },
+      {
         path: 'orders/new',
         name: 'order-create',
         component: () => import('@/views/user/OrderFormView.vue'),
@@ -101,6 +119,12 @@ const routes = [
         name: 'appointments',
         component: () => import('@/views/user/AppointmentListView.vue'),
         meta: { title: '预约管理', requiresAuth: true, userOnly: true },
+      },
+      {
+        path: 'addresses',
+        name: 'addresses',
+        component: () => import('@/views/user/AddressBookView.vue'),
+        meta: { title: '地址簿', requiresAuth: true, userOnly: true },
       },
       {
         path: 'appointments/new',
@@ -159,10 +183,17 @@ const routes = [
         meta: { title: '订单审核', roles: ['ADMIN', 'SUPER_ADMIN'] },
       },
       {
+        path: 'complaints',
+        name: 'admin-complaints',
+        component: () => import('@/views/admin/AdminComplaintsView.vue'),
+        meta: { title: '投诉工单', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
         path: 'users',
         name: 'admin-users',
         component: () => import('@/views/admin/AdminUsersView.vue'),
-        meta: { title: '用户管理', roles: ['ADMIN', 'SUPER_ADMIN'] },
+        // 账号与授权接口仅超级管理员可访问，路由同步收敛，避免管理员进入后满屏 403
+        meta: { title: '用户管理', roles: ['SUPER_ADMIN'] },
       },
       {
         path: 'permissions',
@@ -225,6 +256,24 @@ const routes = [
         meta: { title: '编辑服务项目' },
       },
       {
+        path: 'staff-schedules',
+        name: 'admin-staff-schedules',
+        component: () => import('@/views/admin/AdminStaffSchedulesView.vue'),
+        meta: { title: '排班管理', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
+        path: 'incomes',
+        name: 'admin-incomes',
+        component: () => import('@/views/admin/AdminIncomesView.vue'),
+        meta: { title: '结算明细', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
+        path: 'platform-configs',
+        name: 'admin-platform-configs',
+        component: () => import('@/views/admin/AdminPlatformConfigsView.vue'),
+        meta: { title: '平台参数', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
         path: 'staffs',
         name: 'admin-staffs',
         component: () => import('@/views/user/StaffListView.vue'),
@@ -258,6 +307,11 @@ router.beforeEach((to) => {
   // 未登录访问受保护路由：替代旧版 LoginInterceptor 的 302 /login?required
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  // 管理员不展示用户端首页，直接回到管理后台
+  if (auth.isAdmin && to.name === 'home') {
+    return { name: 'admin-home' }
   }
 
   // 管理员不允许进入用户端页面：替代 UserOnlyInterceptor 的 302 /admin

@@ -10,6 +10,8 @@ import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.PaymentChannel;
 import com.homeservice.entity.enums.PaymentStatus;
 import com.homeservice.entity.enums.UserRole;
+import com.homeservice.payment.PaymentGateway;
+import com.homeservice.payment.PaymentGatewayResult;
 import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.security.AuthUser;
@@ -44,6 +46,8 @@ public class PaymentService {
 
     private final ServiceOrderRepository orderRepository;
     private final OrderPaymentRepository paymentRepository;
+    /** 已注册的渠道网关；未接入的渠道（微信/支付宝）不会出现在这里，支付单保持待支付。 */
+    private final List<PaymentGateway> paymentGateways;
 
     /** 回调验签密钥，只从环境变量或本地占位配置读取。 */
     @Value("${app.payment.callback-secret:dev-only-change-me}")
@@ -72,11 +76,18 @@ public class PaymentService {
         payment.setChannel(request.channel());
         payment.setAmountFen(order.getTotalAmountFen());
         payment.setStatus(PaymentStatus.PENDING);
-        if (request.channel() == PaymentChannel.MOCK) {
-            // 本地模拟渠道直接置成功，便于在没有第三方回调时完成联调。
-            payment.setStatus(PaymentStatus.SUCCESS);
-            payment.setExternalTradeNo("MOCK-" + payment.getPaymentNo());
-            payment.setPaidAt(LocalDateTime.now());
+        PaymentGateway gateway = gatewayFor(request.channel());
+        if (gateway != null) {
+            // 渠道已接入：按网关返回的结果落状态，MOCK 即本地直接把支付单置为成功。
+            PaymentGatewayResult result = gateway.create(payment.getPaymentNo(), payment.getAmountFen());
+            if (result.success()) {
+                payment.setStatus(PaymentStatus.SUCCESS);
+                payment.setExternalTradeNo(result.externalTradeNo());
+                payment.setPaidAt(LocalDateTime.now());
+            } else {
+                payment.setStatus(PaymentStatus.FAILED);
+                payment.setFailReason(result.failReason());
+            }
         }
         try {
             paymentRepository.saveAndFlush(payment);
@@ -162,6 +173,16 @@ public class PaymentService {
     private ServiceOrder requireOrder(Long orderId) {
         return orderRepository.findById(orderId)
                 .orElseThrow(() -> new BizException(80001, "订单不存在", HttpStatus.NOT_FOUND));
+    }
+
+    /** 按渠道查找网关；未接入的渠道返回 null，由人工/回调完成支付结果。 */
+    private PaymentGateway gatewayFor(PaymentChannel channel) {
+        for (PaymentGateway gateway : paymentGateways) {
+            if (gateway.channel() == channel) {
+                return gateway;
+            }
+        }
+        return null;
     }
 
     private String generatePaymentNo() {

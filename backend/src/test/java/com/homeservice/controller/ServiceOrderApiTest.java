@@ -209,12 +209,91 @@ class ServiceOrderApiTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("确认完成：客户确认后订单已完成、人员已成交")
+    @DisplayName("开始服务：未上传照片返回参数错误 10001")
+    void start_withoutPhotos_shouldReturn10001() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(10001));
+    }
+
+    @Test
+    @DisplayName("开始服务：服务人员上传现场照片后进入服务中，且不可再取消")
+    void start_withPhotos_shouldEnterInService() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\",\"/uploads/service-2.jpg\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("IN_SERVICE"))
+                .andExpect(jsonPath("$.data.startedAt").exists())
+                .andExpect(jsonPath("$.data.servicePhotos.length()").value(2));
+
+        mockMvc.perform(get("/api/v1/orders/{id}/cancellation-quote", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cancellable").value(false))
+                .andExpect(jsonPath("$.data.rule").value("服务已开始，不可取消，如有问题请提交投诉"));
+    }
+
+    @Test
+    @DisplayName("开始服务：客户本人不能开始服务，返回 403")
+    void start_byCustomer_shouldReturn403() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(1003));
+    }
+
+    @Test
+    @DisplayName("确认完成：已确认订单未开始服务不能直接完成，返回 80002")
+    void complete_withoutStart_shouldReturn80002() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
+    }
+
+    @Test
+    @DisplayName("确认完成：开始服务后客户确认完成，订单已完成、人员已成交")
     void complete_customer_shouldComplete() throws Exception {
         Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
                 data.staff1().getId(), futureSlot());
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
                         .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
@@ -374,11 +453,25 @@ class ServiceOrderApiTest {
     // ------------------------------------------------------------------
 
     @Test
-    @DisplayName("EX-02：两个客户同时下单，服务人员确认其一后另一个自动取消")
-    void confirm_oneOfTwoCompetingOrders_shouldAutoCancelOther() throws Exception {
+    @DisplayName("按时段选人：同一人员同一时段第二次下单直接返回 80002")
+    void create_sameStaffSameSlot_shouldReturn80002() throws Exception {
+        LocalDateTime slot = futureSlot();
+        createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), slot);
+
+        mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer2()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.onSale().getId(), data.staff1().getId(), slot)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
+    }
+
+    @Test
+    @DisplayName("EX-02：同项目同时段两笔订单（不同人员）确认其一后另一笔自动取消")
+    void confirm_competingItemOrders_shouldAutoCancelOther() throws Exception {
         LocalDateTime slot = futureSlot();
         Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), slot);
-        Long second = createOrder(data.tokenCustomer2(), data.onSale().getId(), data.staff1().getId(), slot);
+        Long second = createOrder(data.tokenCustomer2(), data.onSale().getId(), data.staff2().getId(), slot);
 
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", first)
                         .header(AUTH, bearer(data.tokenStaff1())))

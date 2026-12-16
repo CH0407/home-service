@@ -40,7 +40,9 @@ async function submit() {
     await auth.login({ account: form.account.trim(), password: form.password })
     ElMessage.success('登录成功')
     const target = safeRedirect(route.query.redirect)
-    if (target && (!auth.isAdmin || target.startsWith('/admin'))) {
+    const canUseTarget = target
+      && (auth.isAdmin ? target.startsWith('/admin') : !target.startsWith('/admin'))
+    if (canUseTarget) {
       router.replace(target)
     } else {
       router.replace(auth.isAdmin ? '/admin' : '/dashboard')

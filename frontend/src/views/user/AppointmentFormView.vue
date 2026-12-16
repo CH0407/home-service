@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { createAppointment, getAppointment, updateAppointment } from '@/api/appointments'
+import { listAddresses } from '@/api/addresses'
 import { listItems } from '@/api/catalog'
 import { TIME_SLOTS } from '@/utils/constants'
 /** 预约表单：对应旧版 appointment/form.html 的三段式表单 */
@@ -13,6 +14,17 @@ const formRef = ref()
 const loading = ref(false)
 const saving = ref(false)
 const items = ref([])
+const addresses = ref([])
+const pickedAddressId = ref(null)
+
+/** 从地址簿选择后自动填充联系人、电话与上门地址（预约不保存地址 ID，仅引用文本） */
+function applyAddress(id) {
+  const address = addresses.value.find((item) => item.id === id)
+  if (!address) return
+  form.customerName = address.contactName
+  form.customerPhone = address.contactPhone
+  form.address = `${address.region} ${address.detail}`.trim()
+}
 
 const id = computed(() => route.params.id)
 const isEdit = computed(() => Boolean(id.value))
@@ -41,8 +53,12 @@ const rules = {
 
 async function loadOptions() {
   try {
-    const page = await listItems({ page: 1, pageSize: 50, status: 'ON_SALE' })
+    const [page, addressList] = await Promise.all([
+      listItems({ page: 1, pageSize: 50, status: 'ON_SALE' }),
+      listAddresses().catch(() => []),
+    ])
     items.value = page?.records ?? page?.list ?? []
+    addresses.value = Array.isArray(addressList) ? addressList : []
   } catch {
     // 空选项
   }
@@ -137,6 +153,22 @@ onMounted(async () => {
         </el-form-item>
 
         <p class="section-title">02 上门信息</p>
+        <el-form-item label="地址簿">
+          <el-select
+            v-model="pickedAddressId"
+            placeholder="选择已保存地址自动填充（可选）"
+            clearable
+            style="width: 100%"
+            @change="applyAddress"
+          >
+            <el-option
+              v-for="addr in addresses"
+              :key="addr.id"
+              :label="`${addr.contactName} ${addr.contactPhone} ${addr.region} ${addr.detail}`"
+              :value="addr.id"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="联系人" prop="customerName">
           <el-input v-model="form.customerName" maxlength="50" />
         </el-form-item>

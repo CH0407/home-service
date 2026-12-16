@@ -6,6 +6,8 @@ public enum OrderStatus {
     PENDING_CONFIRM,
     /** 已确认：已接单；支付成功/失败都保持本状态。 */
     CONFIRMED,
+    /** 服务中：服务人员已到现场并上传现场照片，服务进行中。 */
+    IN_SERVICE,
     /** 已完成（终态）。 */
     COMPLETED,
     /** 已取消（终态）。 */

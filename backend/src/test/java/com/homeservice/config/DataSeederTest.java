@@ -15,8 +15,11 @@ import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.PlatformConfigRepository;
+import com.homeservice.repository.StaffIncomeRecordRepository;
 import com.homeservice.repository.StaffProfileRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffScheduleRepository;
 import com.homeservice.repository.StaffScoreRepository;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
@@ -82,6 +85,14 @@ class DataSeederTest {
         StaffRepository staffRepository = mock(StaffRepository.class);
         StaffProfileRepository staffProfileRepository = mock(StaffProfileRepository.class);
         StaffScoreRepository staffScoreRepository = mock(StaffScoreRepository.class);
+        StaffScheduleRepository staffScheduleRepository = mock(StaffScheduleRepository.class);
+        StaffIncomeRecordRepository staffIncomeRecordRepository = mock(StaffIncomeRecordRepository.class);
+        PlatformConfigRepository platformConfigRepository = mock(PlatformConfigRepository.class);
+
+        when(staffScheduleRepository.existsByStaffIdAndWorkDateAndStartTime(anyLong(), any(), any()))
+                .thenReturn(false);
+        when(staffScheduleRepository.save(any(com.homeservice.entity.StaffSchedule.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         when(staffRepository.findByUserId(anyLong())).thenAnswer(invocation -> staffRows.values().stream()
                 .filter(row -> row.getUserId().equals(invocation.getArgument(0)))
@@ -182,18 +193,20 @@ class DataSeederTest {
         PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
         seeder = new DataSeeder(userRepository, permissionRepository, userPermissionRepository,
                 categoryRepository, itemRepository, orderRepository, staffRepository,
-                staffProfileRepository, staffScoreRepository, passwordEncoder);
+                staffProfileRepository, staffScoreRepository, staffScheduleRepository,
+                staffIncomeRecordRepository, platformConfigRepository, passwordEncoder);
     }
 
     @Test
-    @DisplayName("权限点 40 个，admin01 授权 16 项且不含交易类权限")
+    @DisplayName("权限点 43 个，admin01 授权 19 项且不含交易类权限")
     void seed_permissionsShouldMatchDocs() {
         seeder.run();
 
-        assertThat(permissions).hasSize(40)
+        assertThat(permissions).hasSize(43)
                 .containsKeys("item:update", "refund:create", "audit:view", "staff_application:review",
-                        "staff:manage", "evaluation:report", "evaluation:report_handle", "ranking:config");
-        assertThat(grants).hasSize(16);
+                        "staff:manage", "evaluation:report", "evaluation:report_handle", "ranking:config",
+                        "complaint:view", "complaint:handle", "platform:config");
+        assertThat(grants).hasSize(19);
 
         java.util.Set<String> grantedCodes = grants.values().stream()
                 .map(grant -> permissions.values().stream()

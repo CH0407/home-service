@@ -214,12 +214,17 @@ onMounted(load)
               <el-button link @click="openReassign(row)">改派</el-button>
             </template>
             <template v-else-if="row.status === 'CONFIRMED'">
-              <el-button link type="success" @click="complete(row)">完成</el-button>
               <el-button link type="warning" @click="cancel(row)">取消</el-button>
               <el-button link @click="openRefund(row)">退款</el-button>
             </template>
+            <template v-else-if="row.status === 'IN_SERVICE'">
+              <el-button link type="success" @click="complete(row)">完成</el-button>
+            </template>
             <template v-else-if="row.status === 'COMPLETED'">
-              <el-button link @click="openRefund(row)">退款</el-button>
+              <span class="muted">已完成不可退款，售后走投诉</span>
+            </template>
+            <template v-else-if="row.status === 'CANCELLED'">
+              <el-button link @click="openRefund(row)">退款记录</el-button>
             </template>
             <span v-else class="muted">—</span>
           </template>

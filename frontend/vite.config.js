@@ -10,13 +10,18 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5173,
+    port: 5174,
     strictPort: true,
     open: false,
     proxy: {
-      // 本地开发：/api 统一转发到 Spring Boot 后端
+      // 本地开发：/api 统一转发到 Spring Boot 后端（后端默认端口已改为 8081）
       '/api': {
-        target: 'http://localhost:8080',
+        target: 'http://localhost:8081',
+        changeOrigin: true,
+      },
+      // 上传的现场照片 / 证据图片由后端静态映射，开发环境同样需要转发
+      '/uploads': {
+        target: 'http://localhost:8081',
         changeOrigin: true,
       },
     },

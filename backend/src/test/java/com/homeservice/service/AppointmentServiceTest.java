@@ -43,7 +43,7 @@ class AppointmentServiceTest {
     private static final Long USER_ID = 7L;
     private static final Long APPOINTMENT_ID = 11L;
     private static final Long ITEM_ID = 3L;
-    private static final LocalDate SERVICE_DATE = LocalDate.of(2026, 12, 10);
+    private static final LocalDate SERVICE_DATE = LocalDate.now().plusDays(5);
     private static final String TIME_SLOT = "上午（08:00-12:00）";
 
     @Mock
@@ -51,6 +51,9 @@ class AppointmentServiceTest {
 
     @Mock
     private ServiceItemRepository itemRepository;
+
+    @Mock
+    private ServiceOrderService orderService;
 
     @InjectMocks
     private AppointmentService appointmentService;
@@ -152,6 +155,52 @@ class AppointmentServiceTest {
     }
 
     @Test
+    @DisplayName("创建：预约日期早于今天返回 10001")
+    void create_shouldRejectPastDate() {
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(onSaleItem()));
+        AppointmentRequest request = new AppointmentRequest(
+                ITEM_ID, LocalDate.now().minusDays(1), TIME_SLOT,
+                "张三", "13800138000", "测试地址", "备注");
+
+        BizException ex = bizException(() -> appointmentService.create(USER_ID, request));
+
+        assertThat(ex.getCode()).isEqualTo(10001);
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verify(appointmentRepository, never()).save(any(Appointment.class));
+    }
+
+    @Test
+    @DisplayName("创建：预约日期超过未来 14 天返回 10001")
+    void create_shouldRejectDateBeyondAdvanceWindow() {
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(onSaleItem()));
+        AppointmentRequest request = new AppointmentRequest(
+                ITEM_ID, LocalDate.now().plusDays(15), TIME_SLOT,
+                "张三", "13800138000", "测试地址", "备注");
+
+        BizException ex = bizException(() -> appointmentService.create(USER_ID, request));
+
+        assertThat(ex.getCode()).isEqualTo(10001);
+        assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verify(appointmentRepository, never()).save(any(Appointment.class));
+    }
+
+    @Test
+    @DisplayName("创建：未来第 14 天为边界允许值")
+    void create_shouldAllowLastAdvanceDay() {
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(onSaleItem()));
+        when(appointmentRepository.save(any(Appointment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        LocalDate lastDay = LocalDate.now().plusDays(14);
+        AppointmentRequest request = new AppointmentRequest(
+                ITEM_ID, lastDay, TIME_SLOT,
+                "张三", "13800138000", "测试地址", "备注");
+
+        AppointmentResponse response = appointmentService.create(USER_ID, request);
+
+        assertThat(response.serviceDate()).isEqualTo(lastDay);
+    }
+
+    @Test
     @DisplayName("修改：更新字段与项目快照，状态保持服务端原值")
     void update_shouldApplyChanges() {
         Appointment existing = appointment(APPOINTMENT_ID, USER_ID, AppointmentStatus.PENDING_CONFIRM);
@@ -192,6 +241,26 @@ class AppointmentServiceTest {
                 request(ITEM_ID, TIME_SLOT));
 
         assertThat(response.status()).isEqualTo(AppointmentStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("修改：过去日期与超 14 天日期均返回 10001")
+    void update_shouldRejectInvalidServiceDate() {
+        Appointment existing = appointment(APPOINTMENT_ID, USER_ID, AppointmentStatus.PENDING_CONFIRM);
+        when(appointmentRepository.findByIdAndUserId(APPOINTMENT_ID, USER_ID)).thenReturn(Optional.of(existing));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(onSaleItem()));
+        AppointmentRequest past = new AppointmentRequest(
+                ITEM_ID, LocalDate.now().minusDays(1), TIME_SLOT,
+                "李四", "13900139000", "新地址", "已改期");
+        AppointmentRequest far = new AppointmentRequest(
+                ITEM_ID, LocalDate.now().plusDays(20), TIME_SLOT,
+                "李四", "13900139000", "新地址", "已改期");
+
+        assertThat(bizException(() -> appointmentService.update(USER_ID, APPOINTMENT_ID, past)).getCode())
+                .isEqualTo(10001);
+        assertThat(bizException(() -> appointmentService.update(USER_ID, APPOINTMENT_ID, far)).getCode())
+                .isEqualTo(10001);
+        verify(appointmentRepository, never()).save(any(Appointment.class));
     }
 
     @Test

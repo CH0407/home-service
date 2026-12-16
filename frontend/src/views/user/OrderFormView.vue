@@ -1,11 +1,13 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { createOrder, getOrder, rescheduleOrder } from '@/api/orders'
+import { listAddresses } from '@/api/addresses'
 import { listItems } from '@/api/catalog'
 import { listStaff } from '@/api/staff'
+import { listStaffSlots } from '@/api/schedule'
 import { fenToYuan } from '@/utils/format'
 
 /** 订单表单：对应旧版 order/form.html（含内联 calcAmount 实时金额） */
@@ -16,6 +18,7 @@ const loading = ref(false)
 const saving = ref(false)
 const items = ref([])
 const staffList = ref([])
+const addresses = ref([])
 
 const id = computed(() => route.params.id)
 const isEdit = computed(() => Boolean(id.value))
@@ -28,11 +31,76 @@ const form = reactive({
   serviceStartAt: '',
   quantity: 1,
   address: '',
+  addressId: null,
   remark: '',
 })
 
+/** 从地址簿选择后自动填充联系人、电话与上门地址，并携带 addressId 关联 */
+function applyAddress(id) {
+  const address = addresses.value.find((item) => item.id === id)
+  if (!address) return
+  form.contactName = address.contactName
+  form.customerPhone = address.contactPhone
+  form.address = `${address.region} ${address.detail}`.trim()
+}
+
 const selectedItem = computed(() => items.value.find((item) => item.id === form.itemId))
 const totalFen = computed(() => (selectedItem.value?.priceFen || 0) * (form.quantity || 0))
+const selectedStaff = computed(() => staffList.value.find((staff) => staff.id === form.staffId))
+
+/** 按时段选人：选定人员与日期后，从后端拉取该人员当天可约时段。 */
+const slotDate = ref('')
+const slots = ref([])
+const slotsLoading = ref(false)
+const initializing = ref(false)
+const availableSlots = computed(() => slots.value.filter((slot) => slot.available))
+
+function toApiTime(value) {
+  return typeof value === 'string' ? value.replace(' ', 'T') : value
+}
+
+const pad = (value) => String(value).padStart(2, '0')
+
+function localDate(offset = 1) {
+  const date = new Date()
+  date.setDate(date.getDate() + offset)
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function disabledDate(date) {
+  return date.getTime() < new Date(new Date().toDateString()).getTime()
+}
+
+function slotLabel(slot) {
+  const start = toApiTime(slot.startAt).slice(11, 16)
+  const end = toApiTime(slot.endAt).slice(11, 16)
+  return `${start} - ${end}`
+}
+
+async function loadSlots() {
+  if (!form.staffId || !slotDate.value) {
+    slots.value = []
+    return
+  }
+  slotsLoading.value = true
+  try {
+    const data = await listStaffSlots(form.staffId, { date: slotDate.value, itemId: form.itemId })
+    slots.value = Array.isArray(data) ? data : []
+  } catch {
+    slots.value = []
+  } finally {
+    slotsLoading.value = false
+  }
+}
+
+watch(() => form.staffId, () => {
+  if (initializing.value) return
+  form.serviceStartAt = ''
+  if (!slotDate.value) slotDate.value = localDate(1)
+  loadSlots()
+})
+watch(slotDate, loadSlots)
+watch(() => form.itemId, loadSlots)
 
 const rules = {
   contactName: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
@@ -54,12 +122,14 @@ watch(
 
 async function loadOptions() {
   try {
-    const [itemPage, staffPage] = await Promise.all([
+    const [itemPage, staffPage, addressList] = await Promise.all([
       listItems({ page: 1, pageSize: 50, status: 'ON_SALE' }),
       listStaff({ page: 1, pageSize: 50 }),
+      listAddresses().catch(() => []),
     ])
     items.value = itemPage?.records ?? itemPage?.list ?? []
     staffList.value = staffPage?.records ?? staffPage?.list ?? []
+    addresses.value = Array.isArray(addressList) ? addressList : []
   } catch {
     // 选项加载失败时表单仍可手工填写
   }
@@ -68,6 +138,7 @@ async function loadOptions() {
 async function loadEntity() {
   if (!isEdit.value) return
   loading.value = true
+  initializing.value = true
   try {
     const data = await getOrder(id.value)
     Object.assign(form, {
@@ -80,10 +151,14 @@ async function loadEntity() {
       address: data.addressText,
       remark: data.remark,
     })
+    slotDate.value = (data.serviceStartAt || '').slice(0, 10)
+    await nextTick()
   } catch {
     ElMessage.error('加载订单失败')
   } finally {
+    initializing.value = false
     loading.value = false
+    await loadSlots()
   }
 }
 
@@ -97,6 +172,7 @@ async function submit() {
     contactName: form.contactName.trim(),
     contactPhone: form.customerPhone.trim(),
     addressText: form.address.trim(),
+    addressId: form.addressId || null,
     serviceStartAt: form.serviceStartAt,
     quantity: form.quantity,
     remark: form.remark,
@@ -135,6 +211,25 @@ onMounted(async () => {
 
     <el-card shadow="never" class="card">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="form">
+        <el-form-item v-if="!isEdit" label="地址簿">
+          <div class="address-pick">
+            <el-select
+              v-model="form.addressId"
+              placeholder="选择已保存地址自动填充（可选）"
+              clearable
+              style="width: 100%"
+              @change="applyAddress"
+            >
+              <el-option
+                v-for="addr in addresses"
+                :key="addr.id"
+                :label="`${addr.contactName} ${addr.contactPhone} ${addr.region} ${addr.detail}`"
+                :value="addr.id"
+              />
+            </el-select>
+            <el-button link type="primary" @click="router.push('/addresses')">管理地址簿</el-button>
+          </div>
+        </el-form-item>
         <el-form-item label="联系人" prop="contactName">
           <el-input v-model="form.contactName" maxlength="50" />
         </el-form-item>
@@ -152,11 +247,47 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
         <el-form-item label="上门人员">
-          <el-select v-model="form.staffId" placeholder="可稍后由管理员派单" clearable style="width: 100%">
+          <el-select v-model="form.staffId" placeholder="不选则由管理员派单" clearable style="width: 100%">
             <el-option v-for="s in staffList" :key="s.id" :label="`${s.name}（${s.serviceType}）`" :value="s.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="上门时间" prop="serviceStartAt">
+        <template v-if="form.staffId">
+          <el-form-item label="预约日期">
+            <el-date-picker
+              v-model="slotDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="选择日期"
+              :disabled-date="disabledDate"
+              style="width: 100%"
+            />
+          </el-form-item>
+          <el-form-item v-if="slotsLoading || availableSlots.length" label="可约时段" prop="serviceStartAt">
+            <el-select v-model="form.serviceStartAt" placeholder="请选择时段" :loading="slotsLoading" style="width: 100%">
+              <el-option v-for="slot in availableSlots" :key="slot.startAt" :label="slotLabel(slot)" :value="toApiTime(slot.startAt)" />
+            </el-select>
+          </el-form-item>
+          <template v-else>
+            <el-form-item>
+              <el-alert
+                type="info"
+                :closable="false"
+                show-icon
+                title="该人员当天暂无排班，可更换日期或直接填写上门时间由管理员协调"
+              />
+            </el-form-item>
+            <el-form-item label="上门时间" prop="serviceStartAt">
+              <el-date-picker
+                v-model="form.serviceStartAt"
+                type="datetime"
+                value-format="YYYY-MM-DDTHH:mm:ss"
+                placeholder="选择上门时间"
+                style="width: 100%"
+              />
+            </el-form-item>
+          </template>
+        </template>
+        <el-form-item v-else label="上门时间" prop="serviceStartAt">
           <el-date-picker
             v-model="form.serviceStartAt"
             type="datetime"
@@ -207,5 +338,12 @@ onMounted(async () => {
   margin-left: 8px;
   font-size: 12px;
   color: var(--hs-text-muted);
+}
+
+.address-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
 }
 </style>

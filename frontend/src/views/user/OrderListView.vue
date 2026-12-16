@@ -1,29 +1,49 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
+import { useAuthStore } from '@/stores/auth'
 import {
   listOrders,
   confirmOrder,
+  rejectOrder,
   cancelOrder,
+  getCancelQuote,
   completeOrder,
+  startOrder,
   createPayment,
   createEvaluation,
 } from '@/api/orders'
-import { ORDER_STATUS, PAYMENT_CHANNEL } from '@/utils/constants'
+import { createComplaint } from '@/api/complaints'
+import { uploadImage } from '@/api/upload'
+import { ORDER_STATUS, PAYMENT_CHANNEL, COMPLAINT_TYPE } from '@/utils/constants'
 import { fenToYuan, formatDateTime } from '@/utils'
 
-/** 订单列表：对应旧版 order/list.html（筛选 + 分页 + 行内改状态/删除） */
+/** 订单列表：客户看自己下的单，服务人员看指派给自己的单，操作按钮按角色收敛。 */
+const route = useRoute()
 const router = useRouter()
-const { rows, total, loading, query, load, search, reset, changePage } = useList(listOrders, {
-  keyword: '',
-  status: '',
-  startDate: '',
-  endDate: '',
-})
+const auth = useAuthStore()
+const isStaff = computed(() => auth.role === 'STAFF')
+const isCustomer = computed(() => auth.role === 'USER')
+const side = computed(() => (isStaff.value ? 'staff' : 'customer'))
+const description = computed(() => (isStaff.value
+  ? '这里只显示指派给你的订单：确认接单后上门服务，完成后系统按 T+1 生成结算明细'
+  : '先接单后支付：已确认订单支付成功仍在「已确认」，服务完成后变「已完成」'))
+// 支持工作台带状态直达（如「去支付」跳转 ?status=CONFIRMED）
+const initialStatus =
+  typeof route.query.status === 'string' && ORDER_STATUS[route.query.status] ? route.query.status : ''
+const { rows, total, loading, query, load, search, reset, changePage } = useList(
+  (params) => listOrders({ ...params, side: side.value }),
+  {
+    keyword: '',
+    status: initialStatus,
+    startDate: '',
+    endDate: '',
+  },
+)
 
 async function confirm(row) {
   await confirmOrder(row.id)
@@ -31,10 +51,44 @@ async function confirm(row) {
   load()
 }
 
+async function reject(row) {
+  const { value } = await ElMessageBox.prompt('请填写拒单理由', '拒绝订单', {
+    inputPattern: /\S+/,
+    inputErrorMessage: '理由不能为空',
+  })
+  await rejectOrder(row.id, value)
+  ElMessage.success('已拒绝该订单')
+  load()
+}
+
 async function cancel(row) {
-  await ElMessageBox.confirm(`确认取消订单 ${row.orderNo}？`, '取消订单', { type: 'warning' })
+  // 先取服务端试算，把取消费与预计退款直接展示给客户，规则由后端统一维护
+  let quote = null
+  try {
+    quote = await getCancelQuote(row.id)
+  } catch {
+    return
+  }
+  if (quote && !quote.cancellable) {
+    ElMessage.warning(quote.rule)
+    return
+  }
+  const message = quote?.rule
+    ? `${quote.rule}。确认取消订单 ${row.orderNo}？`
+    : `确认取消订单 ${row.orderNo}？`
+  try {
+    await ElMessageBox.confirm(message, '取消订单', {
+      type: 'warning',
+      confirmButtonText: '确认取消',
+      cancelButtonText: '再想想',
+    })
+  } catch {
+    return
+  }
   await cancelOrder(row.id, { reason: '客户取消' })
-  ElMessage.success('订单已取消')
+  ElMessage.success(quote?.refundableFen > 0
+    ? `订单已取消，退款 ${fenToYuan(quote.refundableFen)} 元将原路退回`
+    : '订单已取消')
   load()
 }
 
@@ -42,6 +96,100 @@ async function complete(row) {
   await completeOrder(row.id)
   ElMessage.success('订单已完成')
   load()
+}
+
+/* 开始服务：必须上传 1-3 张现场照片，后端校验通过才进入「服务中」 */
+const startVisible = ref(false)
+const startTarget = ref(null)
+const startPhotos = ref([])
+const starting = ref(false)
+
+function openStart(row) {
+  startTarget.value = row
+  startPhotos.value = []
+  startVisible.value = true
+}
+
+async function uploadStartPhoto(options) {
+  try {
+    const result = await uploadImage(options.file)
+    startPhotos.value = [...startPhotos.value, result.url].slice(0, 3)
+    options.onSuccess?.(result)
+  } catch (error) {
+    options.onError?.(error)
+  }
+}
+
+function removeStartPhoto(url) {
+  startPhotos.value = startPhotos.value.filter((item) => item !== url)
+}
+
+async function submitStart() {
+  if (!startPhotos.value.length) {
+    ElMessage.warning('开始服务必须上传至少 1 张现场照片')
+    return
+  }
+  starting.value = true
+  try {
+    await startOrder(startTarget.value.id, startPhotos.value)
+    ElMessage.success('已开始服务，订单进入服务中')
+    startVisible.value = false
+    load()
+  } catch {
+    // 错误已由请求拦截器提示
+  } finally {
+    starting.value = false
+  }
+}
+
+/* 投诉：已完成订单不支持退款，售后走投诉并由客服给出解决方案 */
+const complaintVisible = ref(false)
+const complaintTarget = ref(null)
+const complaintImages = ref([])
+const complaining = ref(false)
+const complaintForm = reactive({ type: 'SERVICE_QUALITY', description: '' })
+
+function openComplaint(row) {
+  complaintTarget.value = row
+  complaintImages.value = []
+  Object.assign(complaintForm, { type: 'SERVICE_QUALITY', description: '' })
+  complaintVisible.value = true
+}
+
+async function uploadComplaintImage(options) {
+  try {
+    const result = await uploadImage(options.file)
+    complaintImages.value = [...complaintImages.value, result.url].slice(0, 3)
+    options.onSuccess?.(result)
+  } catch (error) {
+    options.onError?.(error)
+  }
+}
+
+function removeComplaintImage(url) {
+  complaintImages.value = complaintImages.value.filter((item) => item !== url)
+}
+
+async function submitComplaint() {
+  if (!complaintForm.description.trim()) {
+    ElMessage.warning('请填写投诉内容')
+    return
+  }
+  complaining.value = true
+  try {
+    await createComplaint(complaintTarget.value.id, {
+      type: complaintForm.type,
+      description: complaintForm.description.trim(),
+      images: complaintImages.value,
+    })
+    ElMessage.success('投诉已提交，客服会在 24 小时内联系您')
+    complaintVisible.value = false
+    load()
+  } catch {
+    // 错误已由请求拦截器提示
+  } finally {
+    complaining.value = false
+  }
 }
 
 const payVisible = ref(false)
@@ -104,9 +252,9 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="订单管理" description="先接单后支付：已确认订单支付成功仍在「已确认」，服务完成后变「已完成」">
+    <PageHeader title="订单管理" :description="description">
       <template #actions>
-        <el-button type="primary" @click="router.push('/orders/new')">新建订单</el-button>
+        <el-button v-if="isCustomer" type="primary" @click="router.push('/orders/new')">新建订单</el-button>
       </template>
     </PageHeader>
 
@@ -142,25 +290,47 @@ onMounted(load)
         <el-table-column label="金额" width="110">
           <template #default="{ row }">{{ fenToYuan(row.totalAmountFen) }}</template>
         </el-table-column>
+        <el-table-column label="退款" width="100">
+          <template #default="{ row }">{{ row.refundedFen > 0 ? fenToYuan(row.refundedFen) : '—' }}</template>
+        </el-table-column>
         <el-table-column label="状态" width="95">
           <template #default="{ row }"><StatusTag :dict="ORDER_STATUS" :code="row.status" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="300">
           <template #default="{ row }">
             <el-button
-              v-if="['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
+              v-if="isCustomer && ['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
               link
               type="primary"
               @click="router.push(`/orders/${row.id}/edit`)"
             >
               改约
             </el-button>
-            <el-button v-if="row.status === 'PENDING_CONFIRM'" link @click="confirm(row)">确认</el-button>
-            <el-button v-if="row.status === 'CONFIRMED'" link @click="openPay(row)">支付</el-button>
-            <el-button v-if="row.status === 'CONFIRMED'" link @click="complete(row)">完成</el-button>
-            <el-button v-if="row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
+            <el-button v-if="isStaff && row.status === 'PENDING_CONFIRM'" link @click="confirm(row)">确认接单</el-button>
+            <el-button v-if="isStaff && row.status === 'PENDING_CONFIRM'" link type="danger" @click="reject(row)">拒单</el-button>
+            <el-button v-if="isCustomer && row.status === 'CONFIRMED'" link @click="openPay(row)">支付</el-button>
+            <el-button v-if="isStaff && row.status === 'CONFIRMED'" link type="primary" @click="openStart(row)">
+              开始服务
+            </el-button>
             <el-button
-              v-if="['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
+              v-if="row.status === 'IN_SERVICE' && (isCustomer || isStaff)"
+              link
+              type="success"
+              @click="complete(row)"
+            >
+              完成
+            </el-button>
+            <el-button v-if="isCustomer && row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
+            <el-button
+              v-if="isCustomer && ['COMPLETED', 'CANCELLED'].includes(row.status)"
+              link
+              type="danger"
+              @click="openComplaint(row)"
+            >
+              投诉
+            </el-button>
+            <el-button
+              v-if="isCustomer && ['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
               link
               type="warning"
               @click="cancel(row)"
@@ -182,7 +352,7 @@ onMounted(load)
       </div>
     </el-card>
 
-    <el-dialog v-model="payVisible" title="订单支付" width="420px">
+    <el-dialog v-model="payVisible" title="订单支付" width="min(420px, 92vw)">
       <el-form label-width="80px">
         <el-form-item label="订单号">
           <span>{{ payTarget?.orderNo }}</span>
@@ -207,7 +377,7 @@ onMounted(load)
       </template>
     </el-dialog>
 
-    <el-dialog v-model="evalVisible" title="服务评价" width="480px">
+    <el-dialog v-model="evalVisible" title="服务评价" width="min(480px, 92vw)">
       <el-form label-width="80px">
         <el-form-item label="评分">
           <el-rate v-model="evalForm.rating" show-score />
@@ -231,6 +401,83 @@ onMounted(load)
         <el-button type="primary" :loading="evaluating" @click="submitEval">提交评价</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="startVisible" title="开始服务" width="min(480px, 92vw)">
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="开始服务必须上传 1-3 张现场照片，上传成功后才能进入「服务中」。"
+      />
+      <div class="uploader">
+        <div v-for="url in startPhotos" :key="url" class="uploader__item">
+          <img :src="url" alt="现场照片" />
+          <el-button link type="danger" size="small" @click="removeStartPhoto(url)">删除</el-button>
+        </div>
+        <el-upload
+          v-if="startPhotos.length < 3"
+          :show-file-list="false"
+          :http-request="uploadStartPhoto"
+          accept="image/jpeg,image/png,image/webp"
+        >
+          <el-button>上传照片</el-button>
+        </el-upload>
+      </div>
+      <p class="muted">已上传 {{ startPhotos.length }} / 3 张</p>
+      <template #footer>
+        <el-button @click="startVisible = false">取消</el-button>
+        <el-button type="primary" :loading="starting" @click="submitStart">确认开始服务</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="complaintVisible" title="服务投诉" width="min(520px, 92vw)">
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="已完成订单不支持退款；提交投诉后由客服给出解决方案，补偿方式为线上现金红包或优惠券。"
+      />
+      <el-form label-width="90px" class="complaint-form">
+        <el-form-item label="订单号">
+          <span>{{ complaintTarget?.orderNo }}</span>
+        </el-form-item>
+        <el-form-item label="投诉类型">
+          <el-select v-model="complaintForm.type" style="width: 100%">
+            <el-option v-for="(label, code) in COMPLAINT_TYPE" :key="code" :label="label" :value="code" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="投诉内容">
+          <el-input
+            v-model="complaintForm.description"
+            type="textarea"
+            :rows="4"
+            maxlength="1000"
+            show-word-limit
+            placeholder="请描述遇到的问题，便于客服核实处理"
+          />
+        </el-form-item>
+        <el-form-item label="证据图片">
+          <div class="uploader">
+            <div v-for="url in complaintImages" :key="url" class="uploader__item">
+              <img :src="url" alt="证据图片" />
+              <el-button link type="danger" size="small" @click="removeComplaintImage(url)">删除</el-button>
+            </div>
+            <el-upload
+              v-if="complaintImages.length < 3"
+              :show-file-list="false"
+              :http-request="uploadComplaintImage"
+              accept="image/jpeg,image/png,image/webp"
+            >
+              <el-button>上传图片</el-button>
+            </el-upload>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="complaintVisible = false">取消</el-button>
+        <el-button type="primary" :loading="complaining" @click="submitComplaint">提交投诉</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -249,5 +496,37 @@ onMounted(load)
   display: flex;
   justify-content: flex-end;
   padding-top: 14px;
+}
+
+.uploader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.uploader__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.uploader__item img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid #e5e7eb;
+}
+
+.complaint-form {
+  margin-top: 12px;
+}
+
+.muted {
+  color: var(--hs-text-muted);
+  margin: 10px 0 0;
 }
 </style>

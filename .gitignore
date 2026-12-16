@@ -21,3 +21,8 @@ node_modules/
 
 # Trae 工具产物
 .trae/
+.trae-html-share-packages/
+
+# 本地运行上传文件与静态预览产物
+backend/uploads/
+ui-preview/

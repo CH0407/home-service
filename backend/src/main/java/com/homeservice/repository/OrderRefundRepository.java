@@ -11,4 +11,6 @@ public interface OrderRefundRepository extends JpaRepository<OrderRefund, Long> 
     List<OrderRefund> findByOrderIdOrderByCreatedAtDesc(Long orderId);
 
     boolean existsByOrderId(Long orderId);
+
+    boolean existsByRefundNo(String refundNo);
 }

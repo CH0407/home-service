@@ -23,4 +23,10 @@ import AppFooter from '@/components/AppFooter.vue'
 .public-layout__main {
   flex: 1;
 }
+
+/* 公开页（首页 / 服务项目 / 服务人员）顶部与页脚内容宽度与首页 1200px 对齐 */
+.public-layout :deep(.navbar__inner),
+.public-layout :deep(.footer__inner) {
+  max-width: 1200px;
+}
 </style>

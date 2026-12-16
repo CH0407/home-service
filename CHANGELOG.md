@@ -2,6 +2,116 @@
 
 本项目所有重要变更均记录在此文件，格式参考 Keep a Changelog。
 
+## [0.11.1] - 2026-12-16
+
+### Fixed
+- 管理员退款现在会在同一事务内写入审计日志（`ORDER / REFUND / SERVICE_ORDER`，记录退款金额与原因），并补充单测与实时接口回归。
+- 客户端 / 服务人员端桌面侧边栏「退出登录」补充成功提示并立即跳转登录页，清除 Token 后不再停留受保护页面。
+- 管理员直接访问用户端首页 `/` 自动重定向 `/admin`；公开项目与服务人员列表的管理入口保持可用。
+- 公开服务人员列表 / 详情手机号脱敏为 `138****0104`，公开页面隐藏电话列与电话搜索提示；管理端接口仍返回完整手机号，补充脱敏接口测试。
+- 预约创建 / 修改校验服务日期不得早于当天且不超过未来 14 天；新增过去日期、超 14 天与第 14 天边界的单测及接口测试。
+- 管理端布局在 ≤768px 宽度下将侧栏收缩为图标栏并隐藏顶部次要信息，管理端首页在 390px / 360px 宽度下不再横向溢出。
+
+### Tests
+- 后端 30 个测试类 / 257 条用例全绿（新增 6 条预约日期与退款审计用例）；前端 `npm run build` 通过；实时接口与 Playwright 复测通过。
+
+## [0.11.0] - 2026-12-16
+
+### Added
+- 客户地址簿接口：`GET/POST /api/v1/addresses`、`PUT/DELETE /api/v1/addresses/{id}`、`PATCH /api/v1/addresses/{id}/default`；第一条自动默认、默认地址唯一、删除默认后自动提升、最多 20 条、仅本人可操作。
+- 预约转订单接口 `POST /api/v1/appointments/{id}/convert`：支持补选服务项目（`itemId`）、可选指派人员（`staffId`）、精确上门时间（`serviceStartAt`，按预约时段起点预填可调整），复用正常下单全部校验。
+- 前端新增「地址簿」页（增删改、设为默认），下单表单与预约表单均可从地址簿选择并自动填充（下单同时关联 `addressId`）。
+- 预约列表新增「转订单」弹窗（补选项目 / 可选人员 / 上门时间预填），已转订单的预约显示「已转订单」状态与「查看订单」入口。
+- 错误码 `130002`：当前预约状态不允许该操作（已转订单 / 已完成 / 已取消 / 重复转换 / 改删已转订单预约）；`160001`：地址已被订单引用，无法删除。
+
+### Changed
+- 预约状态新增 `CONVERTED`（已转订单，终态）；`AppointmentResponse` 增加 `orderId`；已转订单的预约禁止修改与删除。
+- 预约转订单生成 `PENDING_CONFIRM` 订单，预约与订单通过 `order_id` 唯一关联；补选项目时同步回写预约项目与快照。
+
+### Database
+- 新增 `V20__address_book_and_appointment_convert.sql`（纯增量，不修改 V1–V19）：`appointment` 增 `order_id` 唯一索引与外键，重建预约状态 CHECK 纳入 `CONVERTED`。
+- 测试库已迁移至 v20；后端测试 30 个测试类 / 251 条全绿。
+
+## [0.10.0] - 2026-12-16
+
+### Added
+- 投诉工单（V18）：`complaints` 表记录投诉类型、内容、证据图片、处理状态、解决方案与补偿方式（`RED_PACKET` 线上现金红包 / `COUPON` 优惠券 + 金额）。
+- 客户接口 `POST /api/v1/orders/{id}/complaints`、`GET /api/v1/me/complaints`：仅本人「已完成」或「已取消且已支付」订单可投诉，同一订单未结投诉不可重复提交，证据图片 ≤3 张且必须是 `/uploads/` 地址。
+- 管理端接口 `GET /api/v1/admin/complaints`、`POST /api/v1/admin/complaints/{id}/handling`：解决方案必填，红包/优惠券补偿金额必须 >0，处理动作写审计并通知客户。
+- 新增权限点 `complaint:view` / `complaint:handle`，随管理员授权清单下发。
+- 开始服务节点（V19）：`service_order` 新增 `started_at`、`service_photos`；新增 `IN_SERVICE`（服务中）状态与 `START` 轨迹动作。
+- 接口 `POST /api/v1/orders/{id}/start`：被指派人员或管理员上传 1-3 张现场照片后「已确认 → 服务中」，缺图返回 10001。
+- 前端：订单列表「开始服务」弹窗（照片上传）、客户「投诉」弹窗与「我的投诉」页、管理端「投诉工单」页（筛选 + 处理弹窗）。
+
+### Changed
+- 状态机改为「已确认 → 服务中 → 已完成」，已确认订单不能直接完成（80002）；完成仅允许 `IN_SERVICE → COMPLETED`。
+- 订单进入服务中后不可取消（试算直接返回不可取消并提示走投诉），`ACTIVE_STATUSES` 与排班时段占用同步纳入 `IN_SERVICE`。
+- 管理端订单列表：已完成订单只展示「售后走投诉」提示；已确认不再显示完成按钮，服务中才显示完成。
+- 前端开发代理新增 `/uploads` 转发，保证现场照片与证据图片可直接预览。
+
+### Database
+- 新增 `V18__complaint_tickets.sql`、`V19__order_started_service_photos.sql`（纯增量，不修改 V1–V17）；V19 重建订单状态与轨迹动作 CHECK 约束以纳入 `IN_SERVICE` / `START`。
+- 测试库已迁移至 v19；后端测试 235 条全绿。
+
+## [0.9.2] - 2026-12-16
+
+### Added
+- 取消费阶梯规则（V17）：`order.cancel_free_hours=24`、`order.cancel_fee_rate=0.10`、`order.cancel_fee_cap_fen=5000`，旧参数 `order.cancel_fee_fen` 停用。
+- 取消已支付订单时同事务生成 `order_refund` 退款单并回写 `service_order.refunded_fen`；通知文案带上退款金额。
+- 预约时限参数：`booking.min_lead_minutes=120`（下单最晚提前量）、`booking.reschedule_min_minutes=240`（自助改约截止）。
+- 客户退款记录接口 `GET /api/v1/orders/{id}/refunds`（本人或管理员，非本人 80005）。
+- 新增测试 `OrderCancelRefundApiTest`（8 条）与 `RefundServiceTest` 已完成订单拒退用例。
+
+### Changed
+- 取消试算与取消接口统一按「免费窗 + 违约金比例、单笔上限」计算：待确认免费；已确认未开始且距开始 ≥24 小时全额退实付，不足 24 小时扣 `min(实付×10%, 50 元)`；未支付订单不产生退款。
+- 已完成订单拒绝退款（含部分退款），返回 80002「已完成订单不支持退款，请通过客服投诉处理」；管理端订单列表移除已完成订单的退款入口，改为提示走投诉。
+- 下单校验最晚提前量与可提前预约天数；改约校验「距开始不足 4 小时不可自助改约」，新时间同样受提前量与 14 天限制。
+- `GET /staff/{id}/slots` 与下单口径对齐：超出预约天数的日期返回空列表，不足提前量的时段标记不可约。
+- 客户订单列表新增「退款」列，取消前弹出服务端试算结果（取消费、可退金额、规则说明）。
+
+### Database
+- 新增 `V17__order_cancel_refund_rules.sql`（纯增量，不修改 V1–V16）。
+
+
+## [0.9.1] - 2026-12-16
+
+### Added
+- 管理端「平台参数」页 `/admin/platform-configs`：逐行编辑抽成比例、结算周期、时段粒度、订单超时等参数并保存；无 `platform:config` 的账号只读。
+- 管理端「结算明细」页 `/admin/incomes`：按人员/结算日/状态筛选，顶部汇总订单金额、平台抽成、人员净收入与条数；新增 `GET /admin/staff-incomes/summary`。
+- 管理端「排班管理」页 `/admin/staff-schedules`：查看并代服务人员新增/删除排班。
+- 服务人员「我的收入」页 `/my-incomes`：展示每单金额、抽成、净收入、结算日与出款状态，并提供本页净收入合计。
+- 结算汇总接口与汇总测试（`StaffIncomeServiceTest` 增加汇总用例）。
+
+### Changed
+- 管理端侧栏新增「结算明细」「排班管理」「平台参数」，服务人员侧栏新增「我的收入」。
+- 微信/支付宝、微信商家转账、提现与资质合规项继续只保留接口与参数位，未接入真实渠道。
+
+### Database
+- 无新增迁移；沿用 V14–V16。
+
+
+## [0.9.0] - 2026-12-16
+
+### Added
+- 平台参数中心 `platform_configs`（V14）：抽成 5%、T+1、时段粒度 30 分钟、48 小时确认超时、取消费、在途上限等统一落库；`GET/PUT /api/v1/admin/platform-configs`，修改按类型校验并写审计，新增权限点 `platform:config`。
+- 服务人员排班 `staff_schedules`（V15）：本人排班增删查、管理端代排班、公开可约时段 `GET /api/v1/staff/{id}/slots`（按项目时长过滤，已被订单占用的时段标记不可约）。
+- 收入与结算 `staff_income_records`（V16）：订单完成后按抽成比例拆分，`settle_date = 完成日 + 1`，每日 02:00 由 `SettlementScheduler` 生成，一单一条、重复执行不重复计费；新增 `/me/incomes`、`/admin/staff-incomes`。
+- 支付网关抽象 `PaymentGateway`，`MOCK` 渠道改为网关实现；微信/支付宝待资质到位后新增实现类即可，订单支付流程不变。
+- 服务人员端新增「我的排班」页面；客户下单选人后展示可约时段并据此提交上门时间。
+- 新增测试：`PlatformConfigApiTest`、`StaffScheduleApiTest`、`StaffIncomeServiceTest`，全量 211 条。
+
+### Changed
+- 下单、改约、改派接入时段校验：人员已排班时服务区间必须落在可约窗口内，人员时段冲突返回 409/80002。
+- 服务人员「订单管理」改为服务人员视角（`side=staff`），仅展示指派给自己的订单；订单行内操作按钮按角色收敛（客户：改约/支付/评价/取消，服务人员：确认接单/拒单/完成）。
+- 登录跳转修正：客户不会再被 `redirect=/admin` 带到 403 页。
+- 管理端「用户管理」收敛为超级管理员专属（菜单 + 路由），避免管理员进入后出现 403 与未捕获异常。
+- 移动端适配（≤768px）：导航改为横向可滚动、侧栏改为顶部横向分组、表单标签上下堆叠、弹窗宽度自适应，客户端/服务人员端可直接用手机访问；管理端保持 PC。
+
+### Database
+- 新增 `V14__platform_configs.sql`、`V15__staff_schedules.sql`、`V16__staff_income_records.sql`；未修改 V1–V13。
+- 开发种子数据为服务人员补齐未来 7 天排班（09:00–12:00、13:00–18:00），并给 admin01 追加 `platform:config` 授权。
+
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

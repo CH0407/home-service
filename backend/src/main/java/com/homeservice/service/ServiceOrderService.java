@@ -7,6 +7,8 @@ import com.homeservice.dto.request.OrderCreateRequest;
 import com.homeservice.dto.response.CancelQuoteResponse;
 import com.homeservice.dto.response.OrderResponse;
 import com.homeservice.entity.OrderOperationLog;
+import com.homeservice.entity.OrderPayment;
+import com.homeservice.entity.OrderRefund;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
@@ -14,6 +16,8 @@ import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderAction;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.PaymentStatus;
+import com.homeservice.entity.enums.RefundStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.StaffStatus;
 import com.homeservice.entity.enums.UserRole;
@@ -39,7 +43,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
@@ -62,16 +69,15 @@ public class ServiceOrderService {
     private static final DateTimeFormatter ORDER_NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     /** 进行中订单：同一客户对同一项目不允许重复。 */
     private static final Set<OrderStatus> ACTIVE_STATUSES =
-            Set.of(OrderStatus.PENDING_CONFIRM, OrderStatus.CONFIRMED);
-    private static final long CONFIRM_TIMEOUT_HOURS = 48;
-    /** EX-09 在途订单上限，具体数值待产品确认，先按 10 单兜底。 */
-    private static final int MAX_ACTIVE_ORDERS_PER_USER = 10;
-    /** 取消费：当前文档未确定费率，统一按 0 元执行，规则由取消试算接口对外展示。 */
-    private static final int CANCEL_FEE_FEN = 0;
-    private static final String CANCEL_RULE =
-            "待确认订单取消不收费；已确认且服务未开始时取消不收费；服务开始后不可取消。";
+            Set.of(OrderStatus.PENDING_CONFIRM, OrderStatus.CONFIRMED, OrderStatus.IN_SERVICE);
+    /** EX-09 在途订单上限、超时取消、取消费均由平台参数中心配置（V14 / V17 platform_configs）。 */
+    private static final String CANCEL_FEE_REASON = "订单取消自动退款";
+    private static final DateTimeFormatter REFUND_NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
     private static final int TIMEOUT_BATCH_SIZE = 200;
     private static final String TIMEOUT_CANCEL_REASON = "超过 48 小时未确认，系统自动取消";
+    /** 开始服务现场照片：1-3 张，且必须是平台上传接口返回的地址。 */
+    private static final int MAX_SERVICE_PHOTOS = 3;
+    private static final String UPLOAD_PREFIX = "/uploads/";
 
     private final ServiceOrderRepository orderRepository;
     private final ServiceItemRepository itemRepository;
@@ -86,6 +92,9 @@ public class ServiceOrderService {
     private final StaffScoreService staffScoreService;
     private final ItemStatusMachine statusMachine;
     private final ServiceOrderStatusMachine orderStatusMachine;
+    private final PlatformConfigService configService;
+    private final StaffScheduleService scheduleService;
+    private final JsonMapper jsonMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public OrderResponse create(AuthUser operator, OrderCreateRequest request) {
@@ -102,15 +111,22 @@ public class ServiceOrderService {
         if (item.getStatus() != ServiceItemStatus.ON_SALE) {
             throw new BizException(80004, "服务项目已下架", HttpStatus.CONFLICT);
         }
+        // 预约时限：最晚提前量 + 可提前预约天数，与可约时段列表口径保持一致
+        assertWithinBookingWindow(request.serviceStartAt());
         Staff staff = request.staffId() == null ? null : requireBookableStaff(request.staffId());
         if (staff != null && staff.getUserId().equals(userId)) {
             throw new BizException(1003, "不能同时作为订单客户与服务人员", HttpStatus.FORBIDDEN);
+        }
+        // 按时段选人：所选人员的已排班窗口与已有订单时段均需可用
+        if (staff != null) {
+            scheduleService.validateBooking(staff.getId(), request.serviceStartAt(),
+                    endTime(item, request.serviceStartAt()));
         }
         if (orderRepository.existsByUserIdAndItemIdAndStatusIn(userId, item.getId(), ACTIVE_STATUSES)) {
             throw new BizException(80002, "该服务项目已有进行中的订单，请勿重复下单", HttpStatus.CONFLICT);
         }
         List<ServiceOrder> activeOrders = orderRepository.findByUserIdAndStatusIn(userId, ACTIVE_STATUSES);
-        if (activeOrders.size() >= MAX_ACTIVE_ORDERS_PER_USER) {
+        if (activeOrders.size() >= configService.maxActiveOrdersPerUser()) {
             throw new BizException(80002, "在途订单数量已达上限，请先完成或取消已有订单", HttpStatus.CONFLICT);
         }
         assertNoTimeConflict(activeOrders, request.serviceStartAt(), endTime(item, request.serviceStartAt()));
@@ -261,13 +277,62 @@ public class ServiceOrderService {
             releaseStaff(order.getId(), order.getStaffId());
         }
         ServiceOrder saved = orderRepository.save(order);
+        // 已支付订单取消：同事务内按试算金额生成退款单并回写已退金额
+        long refunded = quote.refundableFen() > 0
+                ? applyCancellationRefund(saved, quote, operator.id())
+                : 0L;
         writeLog(saved, OrderAction.CANCEL, from, OrderStatus.CANCELLED,
                 operatorType(operator), operator.id(), saved.getCancelReason());
-        log.info("order cancelled: orderId={}, orderNo={}, from={}, operatorId={}",
-                saved.getId(), saved.getOrderNo(), from, operator.id());
-        notificationService.send(saved.getUserId(), "订单已取消",
-                "订单 " + saved.getOrderNo() + " 已取消。", NotificationType.ORDER);
+        log.info("order cancelled: orderId={}, orderNo={}, from={}, cancelFeeFen={}, refundFen={}, operatorId={}",
+                saved.getId(), saved.getOrderNo(), from, quote.cancelFeeFen(), refunded, operator.id());
+        String message = refunded > 0
+                ? "订单 " + saved.getOrderNo() + " 已取消，退款 " + fenToYuan(refunded) + " 元将原路退回。"
+                : "订单 " + saved.getOrderNo() + " 已取消。";
+        notificationService.send(saved.getUserId(), "订单已取消", message, NotificationType.ORDER);
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
+    }
+
+    /**
+     * 开始服务：仅被指派服务人员或管理员可操作，必须上传 1-3 张现场照片。
+     * 状态流转「已确认 → 服务中」，之后才允许确认完成。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public OrderResponse start(AuthUser operator, Long id, List<String> photos) {
+        ServiceOrder order = findOrderForUpdate(id);
+        requireStaffOrAdmin(operator, order);
+        List<String> normalized = normalizePhotos(photos);
+        OrderStatus from = order.getStatus();
+        order.setStatus(orderStatusMachine.transit(from, Action.START));
+        order.setStartedAt(LocalDateTime.now());
+        order.setServicePhotos(jsonMapper.writeValueAsString(normalized));
+        ServiceOrder saved = orderRepository.save(order);
+        writeLog(saved, OrderAction.START, from, OrderStatus.IN_SERVICE,
+                operatorType(operator), operator.id(), "现场照片 " + normalized.size() + " 张");
+        log.info("order started: orderId={}, orderNo={}, photos={}, operatorId={}",
+                saved.getId(), saved.getOrderNo(), normalized.size(), operator.id());
+        notificationService.send(saved.getUserId(), "服务已开始",
+                "订单 " + saved.getOrderNo() + " 的服务人员已到达现场并开始服务。", NotificationType.ORDER);
+        return OrderResponse.from(saved, staffName(saved.getStaffId()));
+    }
+
+    /** 现场照片：1-3 张，只接受本平台上传接口返回的地址。 */
+    private List<String> normalizePhotos(List<String> photos) {
+        List<String> trimmed = photos == null ? List.of() : photos.stream()
+                .filter(url -> url != null && !url.isBlank())
+                .map(String::trim)
+                .toList();
+        if (trimmed.isEmpty()) {
+            throw new BizException(10001, "开始服务必须上传现场照片");
+        }
+        if (trimmed.size() > MAX_SERVICE_PHOTOS) {
+            throw new BizException(10001, "现场照片最多 " + MAX_SERVICE_PHOTOS + " 张");
+        }
+        for (String url : trimmed) {
+            if (!url.startsWith(UPLOAD_PREFIX)) {
+                throw new BizException(10001, "现场照片地址不合法");
+            }
+        }
+        return trimmed;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -308,7 +373,7 @@ public class ServiceOrderService {
     /** 定时任务调用：取消超过 48 小时仍未确认的订单。 */
     @Transactional(rollbackFor = Exception.class)
     public int cancelTimedOutOrders() {
-        LocalDateTime deadline = LocalDateTime.now().minusHours(CONFIRM_TIMEOUT_HOURS);
+        LocalDateTime deadline = LocalDateTime.now().minusHours(configService.confirmTimeoutHours());
         List<ServiceOrder> expired = orderRepository.findByStatusAndCreatedAtBefore(
                 OrderStatus.PENDING_CONFIRM, deadline, PageRequest.of(0, TIMEOUT_BATCH_SIZE));
         int cancelled = 0;
@@ -333,9 +398,16 @@ public class ServiceOrderService {
     public OrderResponse reschedule(AuthUser operator, Long id, LocalDateTime newStart) {
         ServiceOrder order = findOrderForUpdate(id);
         requireOwner(order, operator.id());
-        if (!ACTIVE_STATUSES.contains(order.getStatus()) || !order.getServiceStartAt().isAfter(LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!ACTIVE_STATUSES.contains(order.getStatus()) || !order.getServiceStartAt().isAfter(now)) {
             throw statusError();
         }
+        int rescheduleCutoff = configService.rescheduleMinMinutes();
+        if (order.getServiceStartAt().isBefore(now.plusMinutes(rescheduleCutoff))) {
+            throw new BizException(80002, "距服务开始不足 " + rescheduleCutoff + " 分钟，不可自助改约，请联系客服",
+                    HttpStatus.CONFLICT);
+        }
+        assertWithinBookingWindow(newStart);
         LocalDateTime oldStart = order.getServiceStartAt();
         ServiceItem item = itemRepository.findById(order.getItemId()).orElse(null);
         // 与创建订单口径一致：改约后的时间不能与该客户其他进行中订单重叠
@@ -344,6 +416,10 @@ public class ServiceOrderService {
                 .filter(other -> !other.getId().equals(order.getId()))
                 .toList();
         assertNoTimeConflict(otherActiveOrders, newStart, endTime(item, newStart));
+        // 已指派人员的订单改约时，同样要落在该人员可约时段内且不与其其他订单冲突
+        if (order.getStaffId() != null) {
+            scheduleService.validateBooking(order.getStaffId(), newStart, endTime(item, newStart), order.getId());
+        }
         order.setServiceStartAt(newStart);
         order.setServiceEndAt(endTime(item, newStart));
         ServiceOrder saved = saveGuardingSlot(order);
@@ -361,6 +437,7 @@ public class ServiceOrderService {
             throw statusError();
         }
         Staff newStaff = requireBookableStaff(staffId);
+        scheduleService.validateBooking(newStaff.getId(), order.getServiceStartAt(), order.getServiceEndAt());
         OrderStatus from = order.getStatus();
         Long oldStaffId = order.getStaffId();
         order.setStatus(orderStatusMachine.transit(from, Action.REASSIGN));
@@ -516,20 +593,140 @@ public class ServiceOrderService {
         }
     }
 
+    /**
+     * 取消试算：待确认免费；已确认未开始按「免费窗 + 违约金比例、单笔上限」计算；
+     * 已完成、已取消、已拒绝与服务已开始的订单不可取消。
+     */
     private CancelQuoteResponse quote(ServiceOrder order) {
-        long total = order.getTotalAmountFen() == null ? 0 : order.getTotalAmountFen();
+        long paid = paidFen(order.getId());
         long refunded = order.getRefundedFen() == null ? 0 : order.getRefundedFen();
-        if (order.getStatus() == OrderStatus.COMPLETED
-                || order.getStatus() == OrderStatus.CANCELLED
-                || order.getStatus() == OrderStatus.REJECTED) {
+        long unrefunded = Math.max(0, paid - refunded);
+        if (order.getStatus() == OrderStatus.COMPLETED) {
+            return new CancelQuoteResponse(false, 0, 0, "已完成订单不支持取消与退款，如有问题请提交投诉");
+        }
+        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REJECTED) {
             return new CancelQuoteResponse(false, 0, 0, "当前订单状态不可取消");
         }
-        if (order.getStatus() == OrderStatus.CONFIRMED
-                && !order.getServiceStartAt().isAfter(LocalDateTime.now())) {
+        if (order.getStatus() == OrderStatus.IN_SERVICE) {
+            return new CancelQuoteResponse(false, 0, 0, "服务已开始，不可取消，如有问题请提交投诉");
+        }
+        if (!order.getServiceStartAt().isAfter(LocalDateTime.now())) {
             return new CancelQuoteResponse(false, 0, 0, "服务已开始，不可取消");
         }
-        long refundable = Math.max(0, total - refunded - CANCEL_FEE_FEN);
-        return new CancelQuoteResponse(true, CANCEL_FEE_FEN, refundable, CANCEL_RULE);
+        if (order.getStatus() == OrderStatus.PENDING_CONFIRM) {
+            return new CancelQuoteResponse(true, 0, unrefunded,
+                    "待确认订单取消不收费" + refundHint(unrefunded));
+        }
+        int freeHours = configService.cancelFreeHours();
+        if (order.getServiceStartAt().isAfter(LocalDateTime.now().plusHours(freeHours))) {
+            return new CancelQuoteResponse(true, 0, unrefunded,
+                    "距服务开始 " + freeHours + " 小时以上取消不收费" + refundHint(unrefunded));
+        }
+        int fee = calculateCancelFee(paid);
+        long refundable = Math.max(0, unrefunded - fee);
+        String rule = "距服务开始不足 " + freeHours + " 小时，按实付金额 "
+                + percent(configService.cancelFeeRate()) + " 收取取消费（单笔上限 "
+                + fenToYuan(configService.cancelFeeCapFen()) + " 元）" + refundHint(refundable);
+        return new CancelQuoteResponse(true, fee, refundable, rule);
+    }
+
+    /** 取消费 = 实付 × 比例（四舍五入到分），受单笔上限约束；未支付不收费。 */
+    private int calculateCancelFee(long paidFen) {
+        if (paidFen <= 0) {
+            return 0;
+        }
+        long fee = BigDecimal.valueOf(paidFen)
+                .multiply(configService.cancelFeeRate())
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
+        int cap = configService.cancelFeeCapFen();
+        if (cap > 0 && fee > cap) {
+            fee = cap;
+        }
+        return (int) Math.min(fee, Integer.MAX_VALUE);
+    }
+
+    /** 订单已成功支付的金额合计（通常只有一笔）。 */
+    private long paidFen(Long orderId) {
+        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+                .mapToLong(OrderPayment::getAmountFen)
+                .sum();
+    }
+
+    /**
+     * 取消订单自动退款：以最近一笔成功支付为退款来源，生成退款单并回写订单已退金额。
+     *
+     * @return 本次退款金额（分）
+     */
+    private long applyCancellationRefund(ServiceOrder order, CancelQuoteResponse quote, Long operatorId) {
+        Long orderId = order.getId();
+        OrderPayment payment = paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+                .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
+                .findFirst()
+                .orElse(null);
+        if (payment == null) {
+            // 理论上试算已保证有待退金额；无成功支付时不做退款，避免生成无来源的退款单。
+            return 0L;
+        }
+        long amount = quote.refundableFen();
+        String reason = quote.cancelFeeFen() > 0
+                ? CANCEL_FEE_REASON + "（已扣取消费 " + fenToYuan(quote.cancelFeeFen()) + " 元）"
+                : CANCEL_FEE_REASON;
+
+        OrderRefund refund = new OrderRefund();
+        refund.setRefundNo(generateRefundNo());
+        refund.setPaymentId(payment.getId());
+        refund.setOrderId(orderId);
+        refund.setAmountFen(amount);
+        refund.setReason(reason);
+        refund.setStatus(RefundStatus.SUCCESS);
+        refund.setOperatorId(operatorId);
+        refund.setFinishedAt(LocalDateTime.now());
+        refundRepository.save(refund);
+
+        long refunded = order.getRefundedFen() == null ? 0 : order.getRefundedFen();
+        order.setRefundedFen(refunded + amount);
+        orderRepository.save(order);
+        return amount;
+    }
+
+    /** 下单/改约时间窗：不早于「现在 + 最晚提前量」，不晚于「今天 + 可提前预约天数」。 */
+    private void assertWithinBookingWindow(LocalDateTime start) {
+        LocalDateTime now = LocalDateTime.now();
+        int minLead = configService.minLeadMinutes();
+        if (start.isBefore(now.plusMinutes(minLead))) {
+            throw new BizException(80002, "距服务开始不足 " + minLead + " 分钟，请选择更晚的上门时间",
+                    HttpStatus.CONFLICT);
+        }
+        int advanceDays = configService.advanceDays();
+        if (start.toLocalDate().isAfter(now.toLocalDate().plusDays(advanceDays))) {
+            throw new BizException(80002, "最多只能预约 " + advanceDays + " 天内的服务",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private String refundHint(long refundableFen) {
+        return refundableFen > 0 ? "，可退 " + fenToYuan(refundableFen) + " 元" : "";
+    }
+
+    private String percent(BigDecimal rate) {
+        return rate.movePointRight(2).stripTrailingZeros().toPlainString() + "%";
+    }
+
+    private String fenToYuan(long fen) {
+        return BigDecimal.valueOf(fen).movePointLeft(2).stripTrailingZeros().toPlainString();
+    }
+
+    private String generateRefundNo() {
+        String base = "RF" + LocalDateTime.now().format(REFUND_NO_FORMATTER);
+        for (int i = 0; i < 5; i++) {
+            String candidate = base + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+            if (!refundRepository.existsByRefundNo(candidate)) {
+                return candidate;
+            }
+        }
+        throw new BizException(50001, "退款单号生成失败，请稍后重试", HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     private void assertNoTimeConflict(List<ServiceOrder> activeOrders, LocalDateTime start, LocalDateTime end) {

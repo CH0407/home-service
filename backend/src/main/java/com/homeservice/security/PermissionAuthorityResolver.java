@@ -5,6 +5,7 @@ import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -22,18 +23,27 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PermissionAuthorityResolver {
 
-    private final SysPermissionRepository permissionRepository;
-    private final SysUserPermissionRepository userPermissionRepository;
+    /**
+     * standalone profile 不加载 JPA，仓储不存在；用 ObjectProvider 延迟获取，
+     * 避免无数据库模式下应用启动失败。
+     */
+    private final ObjectProvider<SysPermissionRepository> permissionRepository;
+    private final ObjectProvider<SysUserPermissionRepository> userPermissionRepository;
 
     public List<String> resolve(UserRole role, Long userId) {
         if (role == UserRole.SUPER_ADMIN) {
-            return permissionRepository.findAllByOrderByIdAsc().stream()
+            SysPermissionRepository repository = permissionRepository.getIfAvailable();
+            if (repository == null) {
+                return List.of();
+            }
+            return repository.findAllByOrderByIdAsc().stream()
                     .map(SysPermission::getCode)
                     .filter(code -> !PermissionCatalog.TRANSACTION_PERMISSION_CODES.contains(code))
                     .toList();
         }
         if (role == UserRole.ADMIN) {
-            return userPermissionRepository.findPermissionCodesByUserId(userId);
+            SysUserPermissionRepository repository = userPermissionRepository.getIfAvailable();
+            return repository == null ? List.of() : repository.findPermissionCodesByUserId(userId);
         }
         return List.of();
     }

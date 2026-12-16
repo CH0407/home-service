@@ -37,6 +37,8 @@ class RefundServiceTest {
     private OrderPaymentRepository paymentRepository;
     @Mock
     private OrderRefundRepository refundRepository;
+    @Mock
+    private AuditLogService auditLogService;
 
     @InjectMocks
     private RefundService refundService;
@@ -105,6 +107,26 @@ class RefundServiceTest {
         assertThat(response.reason()).isEqualTo("部分退款");
         assertThat(order.getRefundedFen()).isEqualTo(300L);
         verify(orderRepository).save(order);
+        verify(auditLogService).record(
+                any(AuthUser.class),
+                org.mockito.ArgumentMatchers.eq("ORDER"),
+                org.mockito.ArgumentMatchers.eq("REFUND"),
+                org.mockito.ArgumentMatchers.eq("SERVICE_ORDER"),
+                org.mockito.ArgumentMatchers.eq(1L),
+                org.mockito.ArgumentMatchers.contains("300 分"));
+    }
+
+    @Test
+    @DisplayName("create：已完成订单不允许退款（含部分退款），返回 80002")
+    void createShouldRejectCompletedOrder() {
+        ServiceOrder order = order(null);
+        order.setStatus(com.homeservice.entity.enums.OrderStatus.COMPLETED);
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+
+        assertThatThrownBy(() -> refundService.create(admin(), 1L, new RefundCreateRequest(100L, "售后")))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getCode())
+                .isEqualTo(80002);
     }
 
     @Test

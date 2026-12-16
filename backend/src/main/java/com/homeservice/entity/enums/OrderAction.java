@@ -6,6 +6,8 @@ public enum OrderAction {
     CREATE,
     /** 确认接单。 */
     CONFIRM,
+    /** 开始服务（必须上传现场照片）。 */
+    START,
     /** 拒绝订单。 */
     REJECT,
     /** 支付（含成功/失败记录）。 */

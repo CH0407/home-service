@@ -22,6 +22,8 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
 
     boolean existsByOrderNo(String orderNo);
 
+    boolean existsByAddressId(Long addressId);
+
     boolean existsByItemId(Long itemId);
 
     boolean existsByStaffId(Long staffId);
@@ -36,6 +38,16 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
     Optional<ServiceOrder> findByIdForUpdate(@Param("id") Long id);
 
     List<ServiceOrder> findByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
+
+    /** 某服务人员在指定开始时间范围内的有效订单，用于可约时段占用计算。 */
+    List<ServiceOrder> findByStaffIdAndStatusInAndServiceStartAtBetween(Long staffId,
+                                                                       Collection<OrderStatus> statuses,
+                                                                       LocalDateTime from,
+                                                                       LocalDateTime to);
+
+    /** 指定完成日期区间内的订单，用于 T+1 结算。 */
+    List<ServiceOrder> findByStatusAndCompletedAtGreaterThanEqualAndCompletedAtBefore(
+            OrderStatus status, LocalDateTime from, LocalDateTime to);
 
     long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
 

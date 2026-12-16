@@ -4,13 +4,16 @@ import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.StaffIncomeRecord;
 import com.homeservice.entity.StaffProfile;
+import com.homeservice.entity.StaffSchedule;
 import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.SysPermission;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.SysUserPermission;
 import com.homeservice.entity.SysUserPermissionId;
 import com.homeservice.entity.enums.Gender;
+import com.homeservice.entity.enums.IncomeStatus;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ScoreLevel;
@@ -18,11 +21,14 @@ import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.StaffStatus;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.entity.enums.UserStatus;
+import com.homeservice.repository.PlatformConfigRepository;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.StaffIncomeRecordRepository;
 import com.homeservice.repository.StaffProfileRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffScheduleRepository;
 import com.homeservice.repository.StaffScoreRepository;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
@@ -37,8 +43,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -112,6 +120,9 @@ public class DataSeeder implements CommandLineRunner {
     private final StaffRepository staffRepository;
     private final StaffProfileRepository staffProfileRepository;
     private final StaffScoreRepository staffScoreRepository;
+    private final StaffScheduleRepository staffScheduleRepository;
+    private final StaffIncomeRecordRepository staffIncomeRecordRepository;
+    private final PlatformConfigRepository platformConfigRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -127,10 +138,12 @@ public class DataSeeder implements CommandLineRunner {
         int createdOrders = seedOrders(accounts.customers(), items);
         int createdProfiles = seedStaffProfiles(accounts.customers());
         int createdStaff = seedStaffMembers(accounts.staff());
+        int createdSchedules = seedStaffSchedules();
+        int createdIncomes = seedStaffIncomes();
 
         log.info("[DataSeeder] 初始化结束：权限点 {} 个、admin01 授权就绪；本次新增订单 {} 条、认证档案 {} 条、"
-                        + "服务人员档案 {} 条；重复启动时已存在的数据会自动跳过",
-                permissions.size(), createdOrders, createdProfiles, createdStaff);
+                        + "服务人员档案 {} 条、排班 {} 段、结算明细 {} 条；重复启动时已存在的数据会自动跳过",
+                permissions.size(), createdOrders, createdProfiles, createdStaff, createdSchedules, createdIncomes);
     }
 
     // ------------------------------------------------------------------
@@ -496,6 +509,86 @@ public class DataSeeder implements CommandLineRunner {
         return created;
     }
 
+    /**
+     * 为已公开的服务人员补齐未来 7 天排班：每天 09:00–12:00、13:00–18:00。
+     * 同一人员同一开始时间已存在则跳过，保证重复启动幂等。
+     */
+    private int seedStaffSchedules() {
+        int created = 0;
+        LocalDate today = LocalDate.now();
+        for (Staff staff : staffRepository.findAll()) {
+            if (staff.getStatus() == StaffStatus.PENDING_REVIEW || staff.getStatus() == StaffStatus.REJECTED) {
+                continue;
+            }
+            for (int day = 0; day < 7; day++) {
+                LocalDate workDate = today.plusDays(day);
+                created += ensureSchedule(staff.getId(), workDate, LocalTime.of(9, 0), LocalTime.of(12, 0));
+                created += ensureSchedule(staff.getId(), workDate, LocalTime.of(13, 0), LocalTime.of(18, 0));
+            }
+        }
+        log.info("[DataSeeder] 服务人员排班就绪：本次新增 {} 段（未来 7 天，重复启动自动跳过）", created);
+        return created;
+    }
+
+    private int ensureSchedule(Long staffId, LocalDate workDate, LocalTime start, LocalTime end) {
+        if (staffScheduleRepository.existsByStaffIdAndWorkDateAndStartTime(staffId, workDate, start)) {
+            return 0;
+        }
+        StaffSchedule schedule = new StaffSchedule();
+        schedule.setStaffId(staffId);
+        schedule.setWorkDate(workDate);
+        schedule.setStartTime(start);
+        schedule.setEndTime(end);
+        staffScheduleRepository.save(schedule);
+        return 1;
+    }
+
+    /**
+     * 为演示结算页补齐数据：已完成的种子订单轮流绑定服务人员，并按参数中心的抽成比例生成 T+1 明细。
+     * 已有明细的订单跳过，重复启动不会重复计费。
+     */
+    private int seedStaffIncomes() {
+        List<Staff> staffs = staffRepository.findAll();
+        if (staffs.isEmpty()) {
+            return 0;
+        }
+        BigDecimal rate = platformConfigRepository.findById("settlement.commission_rate")
+                .map(config -> new BigDecimal(config.getConfigValue()))
+                .orElse(new BigDecimal("0.05"));
+        int index = 0;
+        int created = 0;
+        for (ServiceOrder order : orderRepository.findAll()) {
+            if (order.getStatus() != OrderStatus.COMPLETED) {
+                continue;
+            }
+            Staff staff = staffs.get(index++ % staffs.size());
+            if (order.getStaffId() == null) {
+                order.setStaffId(staff.getId());
+                orderRepository.save(order);
+            }
+            if (staffIncomeRecordRepository.existsByOrderId(order.getId())) {
+                continue;
+            }
+            long gross = order.getTotalAmountFen() == null ? 0L : order.getTotalAmountFen();
+            long commission = BigDecimal.valueOf(gross).multiply(rate)
+                    .setScale(0, RoundingMode.HALF_UP).longValueExact();
+            StaffIncomeRecord record = new StaffIncomeRecord();
+            record.setStaffId(staff.getId());
+            record.setOrderId(order.getId());
+            record.setOrderNo(order.getOrderNo());
+            record.setGrossAmountFen(gross);
+            record.setCommissionRate(rate);
+            record.setCommissionFen(commission);
+            record.setNetAmountFen(gross - commission);
+            record.setSettleDate(LocalDate.now());
+            record.setStatus(IncomeStatus.PENDING);
+            staffIncomeRecordRepository.save(record);
+            created++;
+        }
+        log.info("[DataSeeder] 结算明细就绪：本次新增 {} 条（抽成比例 {}）", created, rate);
+        return created;
+    }
+
     /** 姓名缺失或为纯问号的历史脏数据。 */
     private boolean isCorruptedStaff(Staff staff) {
         String name = staff.getName();
@@ -644,7 +737,10 @@ public class DataSeeder implements CommandLineRunner {
             "order:complete_any",
             "refund:create",
             "refund:view",
-            "evaluation:report_handle");
+            "evaluation:report_handle",
+            "complaint:view",
+            "complaint:handle",
+            "platform:config");
 
     /** 权限字典，与 docs/04-权限.md 第一节的 39 个权限点逐条一致。 */
     private static final List<PermissionSeed> PERMISSION_SEEDS = List.of(
@@ -686,7 +782,11 @@ public class DataSeeder implements CommandLineRunner {
             perm("order:complete_any", "管理员确认完成", "操作", "管理员确认订单服务完成"),
             perm("refund:create", "发起退款", "操作", "对订单发起退款并生成退款单"),
             perm("refund:view", "查询退款记录", "菜单", "查询订单退款状态与结果"),
+            perm("complaint:view", "查看投诉工单", "菜单", "分页查看投诉工单与处理结果"),
+            perm("complaint:handle", "处理投诉工单", "操作", "填写解决方案与补偿方式并标记处理结果"),
             perm("ranking:config", "修改排名权重", "操作", "调整服务人员五维度排名权重并触发全量重算"),
+            perm("platform:config", "修改平台参数", "操作",
+                    "调整抽成比例、结算周期、可约时段粒度、订单超时等平台参数并写审计日志"),
             perm("audit:view", "查看审计日志", "菜单", "分页与详情查看审计日志，只读"));
 
     private static final List<CategorySeed> CATEGORY_SEEDS = List.of(
