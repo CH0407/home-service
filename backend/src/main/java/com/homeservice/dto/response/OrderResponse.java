@@ -30,7 +30,7 @@ public record OrderResponse(
         OperatorType cancelledBy,
         String cancelReason,
         Integer cancelFeeFen,
-        Integer refundedFen,
+        Long refundedFen,
         String remark,
         LocalDateTime createdAt
 ) {

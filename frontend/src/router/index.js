@@ -192,7 +192,7 @@ const routes = [
         path: 'logs',
         name: 'admin-logs',
         component: () => import('@/views/admin/AdminLogsView.vue'),
-        meta: { title: '审核操作日志' },
+        meta: { title: '审核操作日志', roles: ['SUPER_ADMIN'] },
       },
       {
         path: 'statistics',

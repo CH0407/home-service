@@ -104,7 +104,7 @@ class AppointmentServiceTest {
         when(appointmentRepository.save(any(Appointment.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AppointmentRequest request = request(ITEM_ID, null, "  " + TIME_SLOT + "  ");
+        AppointmentRequest request = request(ITEM_ID, "  " + TIME_SLOT + "  ");
 
         AppointmentResponse response = appointmentService.create(USER_ID, request);
 
@@ -130,7 +130,7 @@ class AppointmentServiceTest {
     void create_shouldThrowWhenItemMissing() {
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.empty());
 
-        BizException ex = bizException(() -> appointmentService.create(USER_ID, request(ITEM_ID, null, TIME_SLOT)));
+        BizException ex = bizException(() -> appointmentService.create(USER_ID, request(ITEM_ID, TIME_SLOT)));
 
         assertThat(ex.getCode()).isEqualTo(60003);
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -144,7 +144,7 @@ class AppointmentServiceTest {
         item.setStatus(ServiceItemStatus.OFF_SHELF);
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
 
-        BizException ex = bizException(() -> appointmentService.create(USER_ID, request(ITEM_ID, null, TIME_SLOT)));
+        BizException ex = bizException(() -> appointmentService.create(USER_ID, request(ITEM_ID, TIME_SLOT)));
 
         assertThat(ex.getCode()).isEqualTo(80004);
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
@@ -152,7 +152,7 @@ class AppointmentServiceTest {
     }
 
     @Test
-    @DisplayName("修改：更新字段、项目快照与状态")
+    @DisplayName("修改：更新字段与项目快照，状态保持服务端原值")
     void update_shouldApplyChanges() {
         Appointment existing = appointment(APPOINTMENT_ID, USER_ID, AppointmentStatus.PENDING_CONFIRM);
         ServiceItem item = onSaleItem();
@@ -164,14 +164,14 @@ class AppointmentServiceTest {
 
         LocalDate newDate = SERVICE_DATE.plusDays(1);
         AppointmentRequest request = new AppointmentRequest(
-                ITEM_ID, newDate, "下午（12:00-18:00）", AppointmentStatus.CONFIRMED,
+                ITEM_ID, newDate, "下午（12:00-18:00）",
                 " 李四 ", "13900139000", " 新地址 ", "已改期");
 
         AppointmentResponse response = appointmentService.update(USER_ID, APPOINTMENT_ID, request);
 
         assertThat(response.id()).isEqualTo(APPOINTMENT_ID);
         assertThat(response.itemName()).isEqualTo("深度保洁");
-        assertThat(response.status()).isEqualTo(AppointmentStatus.CONFIRMED);
+        assertThat(response.status()).isEqualTo(AppointmentStatus.PENDING_CONFIRM);
         assertThat(response.serviceDate()).isEqualTo(newDate);
         assertThat(response.timeSlot()).isEqualTo("下午（12:00-18:00）");
         assertThat(response.customerName()).isEqualTo("李四");
@@ -180,13 +180,27 @@ class AppointmentServiceTest {
     }
 
     @Test
+    @DisplayName("修改：已确认的预约不会被客户端改回待确认")
+    void update_shouldNotOverrideServerControlledStatus() {
+        Appointment existing = appointment(APPOINTMENT_ID, USER_ID, AppointmentStatus.CONFIRMED);
+        when(appointmentRepository.findByIdAndUserId(APPOINTMENT_ID, USER_ID)).thenReturn(Optional.of(existing));
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(onSaleItem()));
+        when(appointmentRepository.save(any(Appointment.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        AppointmentResponse response = appointmentService.update(USER_ID, APPOINTMENT_ID,
+                request(ITEM_ID, TIME_SLOT));
+
+        assertThat(response.status()).isEqualTo(AppointmentStatus.CONFIRMED);
+    }
+
+    @Test
     @DisplayName("修改：预约不属于当前用户时返回 130001")
     void update_shouldThrowWhenNotOwned() {
         when(appointmentRepository.findByIdAndUserId(APPOINTMENT_ID, USER_ID)).thenReturn(Optional.empty());
 
         BizException ex = bizException(() ->
-                appointmentService.update(USER_ID, APPOINTMENT_ID, request(ITEM_ID, AppointmentStatus.CONFIRMED,
-                        TIME_SLOT)));
+                appointmentService.update(USER_ID, APPOINTMENT_ID, request(ITEM_ID, TIME_SLOT)));
 
         assertThat(ex.getCode()).isEqualTo(130001);
         assertThat(ex.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -243,9 +257,9 @@ class AppointmentServiceTest {
         return item;
     }
 
-    private AppointmentRequest request(Long itemId, AppointmentStatus status, String timeSlot) {
+    private AppointmentRequest request(Long itemId, String timeSlot) {
         return new AppointmentRequest(
-                itemId, SERVICE_DATE, timeSlot, status,
+                itemId, SERVICE_DATE, timeSlot,
                 " 张三 ", "13800138000", " 测试地址 ", "备注");
     }
 

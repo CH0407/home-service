@@ -47,7 +47,8 @@ public class AppointmentService {
         ServiceItem item = requireOnSaleItem(request.itemId());
         Appointment appointment = new Appointment();
         appointment.setUserId(userId);
-        appointment.setStatus(request.status() == null ? AppointmentStatus.PENDING_CONFIRM : request.status());
+        // 状态由服务端控制：新建预约固定为待确认，避免客户端直接写入已确认/已完成
+        appointment.setStatus(AppointmentStatus.PENDING_CONFIRM);
         apply(appointment, request, item);
         return AppointmentResponse.from(appointmentRepository.save(appointment));
     }
@@ -56,9 +57,6 @@ public class AppointmentService {
     public AppointmentResponse update(Long userId, Long id, AppointmentRequest request) {
         Appointment appointment = findOwned(userId, id);
         ServiceItem item = requireOnSaleItem(request.itemId());
-        if (request.status() != null) {
-            appointment.setStatus(request.status());
-        }
         apply(appointment, request, item);
         return AppointmentResponse.from(appointmentRepository.save(appointment));
     }

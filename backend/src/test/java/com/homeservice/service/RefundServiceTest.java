@@ -67,7 +67,7 @@ class RefundServiceTest {
     @Test
     @DisplayName("create：无成功支付记录返回 110002")
     void createShouldFailWithoutSuccessfulPayment() {
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(order(null)));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order(null)));
         OrderPayment pending = payment(1000L, PaymentStatus.PENDING);
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(pending));
 
@@ -80,7 +80,7 @@ class RefundServiceTest {
     @Test
     @DisplayName("create：金额超出可退范围返回 110001")
     void createShouldRejectOverRefund() {
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(order(800)));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order(800L)));
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(1L))
                 .thenReturn(List.of(payment(1000L, PaymentStatus.SUCCESS)));
 
@@ -95,7 +95,7 @@ class RefundServiceTest {
     void createShouldSaveRefundAndUpdateOrder() {
         ServiceOrder order = order(null);
         OrderPayment payment = payment(1000L, PaymentStatus.SUCCESS);
-        when(orderRepository.findById(1L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(payment));
         when(refundRepository.save(any(OrderRefund.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -103,15 +103,29 @@ class RefundServiceTest {
 
         assertThat(response.amountFen()).isEqualTo(300L);
         assertThat(response.reason()).isEqualTo("部分退款");
-        assertThat(order.getRefundedFen()).isEqualTo(300);
+        assertThat(order.getRefundedFen()).isEqualTo(300L);
         verify(orderRepository).save(order);
+    }
+
+    @Test
+    @DisplayName("create：大额退款不再溢出为负数（refunded_fen 为 BIGINT）")
+    void createShouldSupportLargeAmountWithoutOverflow() {
+        ServiceOrder order = order(3_000_000_000L);
+        OrderPayment payment = payment(4_000_000_000L, PaymentStatus.SUCCESS);
+        when(orderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(order));
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(1L)).thenReturn(List.of(payment));
+        when(refundRepository.save(any(OrderRefund.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        refundService.create(admin(), 1L, new RefundCreateRequest(500_000_000L, "大额退款"));
+
+        assertThat(order.getRefundedFen()).isEqualTo(3_500_000_000L);
     }
 
     private AuthUser admin() {
         return new AuthUser(1L, "admin01", UserRole.ADMIN, "jti", Instant.now());
     }
 
-    private ServiceOrder order(Integer refundedFen) {
+    private ServiceOrder order(Long refundedFen) {
         ServiceOrder order = new ServiceOrder();
         order.setId(1L);
         order.setRefundedFen(refundedFen);

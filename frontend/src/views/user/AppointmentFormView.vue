@@ -5,8 +5,7 @@ import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { createAppointment, getAppointment, updateAppointment } from '@/api/appointments'
 import { listItems } from '@/api/catalog'
-import { APPOINTMENT_STATUS, TIME_SLOTS } from '@/utils/constants'
-
+import { TIME_SLOTS } from '@/utils/constants'
 /** 预约表单：对应旧版 appointment/form.html 的三段式表单 */
 const route = useRoute()
 const router = useRouter()
@@ -22,7 +21,6 @@ const form = reactive({
   itemId: null,
   serviceDate: '',
   timeSlot: TIME_SLOTS[0],
-  status: 'PENDING_CONFIRM',
   customerName: '',
   customerPhone: '',
   address: '',
@@ -59,7 +57,6 @@ async function loadEntity() {
       itemId: data.itemId,
       serviceDate: data.serviceDate,
       timeSlot: data.timeSlot,
-      status: data.status,
       customerName: data.customerName,
       customerPhone: data.customerPhone,
       address: data.address,
@@ -80,7 +77,6 @@ async function submit() {
     itemId: form.itemId,
     serviceDate: form.serviceDate,
     timeSlot: form.timeSlot,
-    status: form.status,
     customerName: form.customerName.trim(),
     customerPhone: form.customerPhone.trim(),
     address: form.address.trim(),
@@ -136,9 +132,8 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
         <el-form-item label="预约状态">
-          <el-select v-model="form.status" style="width: 100%">
-            <el-option v-for="(v, k) in APPOINTMENT_STATUS" :key="k" :label="v.text" :value="k" />
-          </el-select>
+          <el-tag type="info" effect="plain">待确认</el-tag>
+          <span class="muted">状态由平台审核后更新，不可自行设置</span>
         </el-form-item>
 
         <p class="section-title">02 上门信息</p>
@@ -182,5 +177,11 @@ onMounted(async () => {
   font-weight: 600;
   color: var(--hs-primary);
   letter-spacing: 0.06em;
+}
+
+.muted {
+  margin-left: 10px;
+  color: var(--hs-text-muted);
+  font-size: 12px;
 }
 </style>

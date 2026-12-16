@@ -136,7 +136,7 @@ public class ServiceOrderService {
         order.setServiceStartAt(request.serviceStartAt());
         order.setServiceEndAt(endTime(item, request.serviceStartAt()));
         order.setCancelFeeFen(0);
-        order.setRefundedFen(0);
+        order.setRefundedFen(0L);
         order.setRemark(request.remark());
 
         ServiceOrder saved = orderRepository.save(order);
@@ -338,6 +338,12 @@ public class ServiceOrderService {
         }
         LocalDateTime oldStart = order.getServiceStartAt();
         ServiceItem item = itemRepository.findById(order.getItemId()).orElse(null);
+        // 与创建订单口径一致：改约后的时间不能与该客户其他进行中订单重叠
+        List<ServiceOrder> otherActiveOrders = orderRepository
+                .findByUserIdAndStatusIn(order.getUserId(), ACTIVE_STATUSES).stream()
+                .filter(other -> !other.getId().equals(order.getId()))
+                .toList();
+        assertNoTimeConflict(otherActiveOrders, newStart, endTime(item, newStart));
         order.setServiceStartAt(newStart);
         order.setServiceEndAt(endTime(item, newStart));
         ServiceOrder saved = saveGuardingSlot(order);
@@ -411,6 +417,10 @@ public class ServiceOrderService {
         return staff;
     }
 
+    /**
+     * 接单时占用服务人员：同一人员可同时存在多笔已确认订单，
+     * 因此已是 BOOKED 时保持不变，只有 IDLE / SERVED 才流转到 BOOKED。
+     */
     private Staff occupyStaff(Long staffId) {
         if (staffId == null) {
             return null;
@@ -419,7 +429,16 @@ public class ServiceOrderService {
         if (Boolean.TRUE.equals(staff.getBlockedFlag())) {
             throw new BizException(2001, "服务人员已被拉黑，不可接单", HttpStatus.CONFLICT);
         }
-        staff.setStatus(statusMachine.link(staff.getStatus(), StaffAction.RESERVE));
+        StaffStatus status = staff.getStatus();
+        if (status == StaffStatus.IDLE) {
+            staff.setStatus(statusMachine.link(status, StaffAction.RESERVE));
+        } else if (status == StaffStatus.SERVED) {
+            // 已成交等待结算回流的人员重新接单：先回流空闲再占用
+            staff.setStatus(statusMachine.link(statusMachine.link(status, StaffAction.RECYCLE),
+                    StaffAction.RESERVE));
+        } else if (status != StaffStatus.BOOKED) {
+            throw new BizException(2001, "服务人员当前状态不可接单：" + status, HttpStatus.CONFLICT);
+        }
         return staffRepository.save(staff);
     }
 

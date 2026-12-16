@@ -1,6 +1,5 @@
 package com.homeservice.dto.request;
 
-import com.homeservice.entity.enums.AppointmentStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -8,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
-/** 创建/修改预约请求。 */
+/** 创建/修改预约请求；预约状态由服务端控制，不接受客户端传入。 */
 public record AppointmentRequest(
         @NotNull(message = "服务项目不能为空")
         Long itemId,
@@ -19,8 +18,6 @@ public record AppointmentRequest(
         @NotBlank(message = "预约时段不能为空")
         @Size(max = 40, message = "预约时段长度不能超过 40")
         String timeSlot,
-
-        AppointmentStatus status,
 
         @NotBlank(message = "联系人不能为空")
         @Size(max = 50, message = "联系人长度不能超过 50")

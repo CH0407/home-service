@@ -22,9 +22,9 @@ const menus = computed(() => {
     { path: '/admin/applications', label: '待审核申请', query: { status: 'PENDING' } },
     { path: '/admin/applications', label: '已通过申请', query: { status: 'APPROVED' } },
     { path: '/admin/applications', label: '已驳回申请', query: { status: 'REJECTED' } },
-    { path: '/admin/logs', label: '审核操作日志' },
   ]
   if (auth.role === 'SUPER_ADMIN') {
+    items.push({ path: '/admin/logs', label: '审核操作日志' })
     items.push({ path: '/admin/permissions', label: '权限配置' })
     items.push({ path: '/admin/ranking-config', label: '排名配置' })
   }

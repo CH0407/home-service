@@ -128,7 +128,7 @@ public class StaffRankingCheatDataInitializer {
         order.setServiceEndAt(completedAt.minusHours(1));
         order.setCompletedAt(completedAt);
         order.setCancelFeeFen(0);
-        order.setRefundedFen(0);
+        order.setRefundedFen(0L);
         return orderRepository.save(order);
     }
 

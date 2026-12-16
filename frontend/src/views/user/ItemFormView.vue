@@ -22,10 +22,12 @@ const categories = ref([])
 const form = reactive({
   name: '',
   categoryId: null,
+  summary: '',
   priceYuan: null,
   unit: '次',
   durationMinutes: null,
   description: '',
+  coverUrl: '',
 })
 
 const rules = {
@@ -52,10 +54,12 @@ async function load() {
     Object.assign(form, {
       name: data.name,
       categoryId: data.categoryId,
+      summary: data.summary || '',
       priceYuan: Number(fenToYuan(data.priceFen, { withSymbol: false })),
       unit: data.unit,
       durationMinutes: data.durationMinutes,
       description: data.description,
+      coverUrl: data.coverUrl || '',
     })
   } catch {
     ElMessage.error('加载项目失败')
@@ -71,10 +75,12 @@ async function submit() {
   const payload = {
     name: form.name.trim(),
     categoryId: form.categoryId,
+    summary: form.summary?.trim() || null,
     priceFen: yuanToFen(form.priceYuan),
     unit: form.unit,
     durationMinutes: form.durationMinutes || null,
     description: form.description,
+    coverUrl: form.coverUrl?.trim() || null,
   }
 
   saving.value = true
@@ -114,6 +120,9 @@ onMounted(async () => {
             <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="项目卖点">
+          <el-input v-model="form.summary" maxlength="255" show-word-limit placeholder="用于列表与详情展示的一句话卖点" />
+        </el-form-item>
         <el-form-item label="单价（元）" prop="priceYuan">
           <el-input-number v-model="form.priceYuan" :min="0" :precision="2" :step="10" />
         </el-form-item>
@@ -127,6 +136,9 @@ onMounted(async () => {
         </el-form-item>
         <el-form-item label="项目说明">
           <el-input v-model="form.description" type="textarea" :rows="4" maxlength="2000" show-word-limit />
+        </el-form-item>
+        <el-form-item label="封面图地址">
+          <el-input v-model="form.coverUrl" maxlength="255" show-word-limit placeholder="/uploads/xxx.jpg 或 http(s) 地址" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="submit">保存</el-button>

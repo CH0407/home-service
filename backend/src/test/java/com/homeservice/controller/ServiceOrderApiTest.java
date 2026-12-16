@@ -1,8 +1,11 @@
 package com.homeservice.controller;
 
+import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.StaffStatus;
+import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffRepository;
 import com.homeservice.service.ServiceOrderService;
@@ -27,6 +30,7 @@ import java.time.format.DateTimeFormatter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -52,6 +56,9 @@ class ServiceOrderApiTest {
 
     @Autowired
     private StaffRepository staffRepository;
+
+    @Autowired
+    private ServiceItemRepository itemRepository;
 
     @Autowired
     private ServiceOrderService orderService;
@@ -384,6 +391,40 @@ class ServiceOrderApiTest {
     }
 
     // ------------------------------------------------------------------
+    // 改约
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("改约：新时间与该客户其他进行中订单重叠返回 80002")
+    void reschedule_overlappingOtherActiveOrder_shouldReturn80002() throws Exception {
+        Long secondItemId = createOnSaleItem("改约冲突项目");
+        Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), null, futureSlot());
+        Long second = createOrder(data.tokenCustomer1(), secondItemId, null, futureSlot().plusHours(3));
+
+        LocalDateTime overlapping = orderRepository.findById(second).orElseThrow().getServiceStartAt();
+        mockMvc.perform(patch("/api/v1/orders/{id}/service-time", first)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"serviceStartAt\":\"%s\"}".formatted(overlapping.format(ISO))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
+    }
+
+    @Test
+    @DisplayName("改约：换成不冲突的时段可成功")
+    void reschedule_toFreeSlot_shouldSucceed() throws Exception {
+        Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), null, futureSlot());
+        LocalDateTime newStart = futureSlot().plusDays(1).withHour(14).withMinute(0);
+
+        mockMvc.perform(patch("/api/v1/orders/{id}/service-time", first)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"serviceStartAt\":\"%s\"}".formatted(newStart.format(ISO))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+    }
+
+    // ------------------------------------------------------------------
     // EX-01：确认超时
     // ------------------------------------------------------------------
 
@@ -402,6 +443,40 @@ class ServiceOrderApiTest {
         assertThat(cancelled).isGreaterThanOrEqualTo(1);
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
                 .isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    @Test
+    @DisplayName("确认接单：人员已有已确认订单时，另一时段订单仍可确认")
+    void confirm_secondOrderInAnotherSlot_shouldSucceed() throws Exception {
+        LocalDateTime firstSlot = futureSlot();
+        LocalDateTime secondSlot = firstSlot.plusHours(3);
+        Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), firstSlot);
+        Long second = createOrder(data.tokenCustomer2(), data.onSale().getId(), data.staff1().getId(), secondSlot);
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", first)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", second)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
+
+        assertThat(staffRepository.findById(data.staff1().getId()).orElseThrow().getStatus())
+                .isEqualTo(StaffStatus.BOOKED);
+    }
+
+    private Long createOnSaleItem(String name) {
+        ServiceItem item = new ServiceItem();
+        item.setCategoryId(data.category().getId());
+        item.setName(name + "-" + System.nanoTime());
+        item.setSummary("改约测试项目");
+        item.setPriceFen(10000);
+        item.setUnit("次");
+        item.setDurationMinutes(60);
+        item.setStatus(ServiceItemStatus.ON_SALE);
+        item.setSalesCount(0);
+        return itemRepository.save(item).getId();
     }
 
     private LocalDateTime futureSlot() {

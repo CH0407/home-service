@@ -6,6 +6,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { approveApplication, getApplication, rejectApplication } from '@/api/applications'
 import { listAuditLogs } from '@/api/admin'
+import { useAuthStore } from '@/stores/auth'
 import { APPLICATION_STATUS, GENDER } from '@/utils/constants'
 import { formatDateTime } from '@/utils'
 import { statusText } from '@/utils/format'
@@ -13,6 +14,7 @@ import { statusText } from '@/utils/format'
 /** 申请详情：对应旧版 admin/application-detail.html（左：资料 + 审核日志；右：通过/驳回操作卡） */
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const loading = ref(false)
 const saving = ref(false)
 const note = ref('')
@@ -20,17 +22,29 @@ const detail = ref(null)
 const logs = ref([])
 
 const isPending = computed(() => detail.value?.status === 'PENDING')
+/** 审核日志属治理类数据：仅超级管理员或持有 audit:view 的账号可查看 */
+const canViewLogs = computed(() => auth.role === 'SUPER_ADMIN'
+  || (auth.user?.permissions ?? []).includes('audit:view'))
 
 async function load() {
   loading.value = true
   try {
     detail.value = await getApplication(route.params.id)
-    const page = await listAuditLogs({ targetType: 'STAFF_APPLICATION', targetId: route.params.id, page: 1, pageSize: 10 })
-    logs.value = page?.records ?? page?.list ?? []
   } catch {
     ElMessage.error('加载申请详情失败')
   } finally {
     loading.value = false
+  }
+  await loadLogs()
+}
+
+async function loadLogs() {
+  if (!canViewLogs.value) return
+  try {
+    const page = await listAuditLogs({ targetType: 'STAFF_APPLICATION', targetId: route.params.id, page: 1, pageSize: 10 })
+    logs.value = page?.records ?? page?.list ?? []
+  } catch {
+    logs.value = []
   }
 }
 
@@ -98,7 +112,7 @@ onMounted(load)
           </el-descriptions>
         </el-card>
 
-        <el-card shadow="never" class="card">
+        <el-card v-if="canViewLogs" shadow="never" class="card">
           <template #header>审核日志</template>
           <el-empty v-if="logs.length === 0" description="暂无审核记录" :image-size="60" />
           <ul v-else class="log-list">

@@ -87,7 +87,7 @@ public class PermissionMockDataInitializer {
         orderOfB.setStatus(OrderStatus.PENDING_CONFIRM);
         orderOfB.setServiceStartAt(FUTURE);
         orderOfB.setCancelFeeFen(0);
-        orderOfB.setRefundedFen(0);
+        orderOfB.setRefundedFen(0L);
         orderOfB = orderRepository.save(orderOfB);
 
         return new Fixtures(

@@ -92,7 +92,7 @@ public class ServiceOrder extends BaseEntity {
 
     /** 已退款金额摘要，单位：分；明细以 order_refund 为准。 */
     @Column(name = "refunded_fen", nullable = false)
-    private Integer refundedFen = 0;
+    private Long refundedFen = 0L;
 
     @Column(name = "remark", length = 500)
     private String remark;

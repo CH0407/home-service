@@ -43,9 +43,11 @@ public class RefundService {
                 .toList();
     }
 
+    /** 退款：锁订单行后校验可退余额，避免并发退款超额。 */
     @Transactional
     public RefundResponse create(AuthUser operator, Long orderId, RefundCreateRequest request) {
-        ServiceOrder order = requireOrder(orderId);
+        ServiceOrder order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new BizException(80001, "订单不存在", HttpStatus.NOT_FOUND));
         OrderPayment payment = paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
                 .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
                 .findFirst()
@@ -68,7 +70,7 @@ public class RefundService {
         refund.setFinishedAt(LocalDateTime.now());
         OrderRefund saved = refundRepository.save(refund);
 
-        order.setRefundedFen((int) (refunded + request.amountFen()));
+        order.setRefundedFen(refunded + request.amountFen());
         orderRepository.save(order);
         return RefundResponse.from(saved);
     }
