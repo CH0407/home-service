@@ -103,6 +103,11 @@ function goOrder(item) {
   router.push({ path: '/orders/new', query: { itemId: item.id } })
 }
 
+function goDetail(item) {
+  if (!item?.id) return
+  router.push({ name: 'item-detail', params: { id: item.id } })
+}
+
 onMounted(load)
 </script>
 
@@ -190,7 +195,16 @@ onMounted(load)
       <el-skeleton v-if="loading" :rows="6" animated />
       <el-empty v-else-if="topItems.length === 0" description="暂无上架的服务项目" />
       <div v-else class="svc-grid">
-        <article v-for="item in topItems" :key="item.id" class="svc">
+        <article
+          v-for="item in topItems"
+          :key="item.id"
+          class="svc"
+          role="link"
+          tabindex="0"
+          :aria-label="`查看 ${item.name} 详情`"
+          @click="goDetail(item)"
+          @keyup.enter="goDetail(item)"
+        >
           <div class="svc-media">
             <img :src="categoryImage(item.category || item.categoryName)" :alt="item.name" />
             <span class="svc-cat">{{ item.category || item.categoryName || '家政服务' }}</span>
@@ -215,7 +229,7 @@ onMounted(load)
             </div>
             <div class="svc-foot">
               <span class="svc-price">{{ fenToYuan(item.priceFen) }}<small>/ {{ item.unit }}</small></span>
-              <el-button size="small" type="primary" @click="goOrder(item)">立即预约</el-button>
+              <el-button size="small" type="primary" @click.stop="goOrder(item)">立即预约</el-button>
             </div>
           </div>
         </article>
@@ -593,6 +607,7 @@ onMounted(load)
   border-radius: var(--hs-radius);
   overflow: hidden;
   box-shadow: var(--hs-shadow);
+  cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
@@ -600,6 +615,11 @@ onMounted(load)
   transform: translateY(-3px);
   box-shadow: var(--hs-shadow-hover);
   border-color: #dbeafe;
+}
+
+.svc:focus-visible {
+  outline: 2px solid var(--hs-primary);
+  outline-offset: 2px;
 }
 
 .svc-media {

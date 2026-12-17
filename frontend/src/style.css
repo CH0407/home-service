@@ -294,6 +294,386 @@ a {
   -webkit-overflow-scrolling: touch;
 }
 
+/* ---------- 可视化列表页（服务项目 / 服务人员共用设计规范） ---------- */
+.vis-page {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 26px 24px 64px;
+}
+
+.vis-panel {
+  background: #fff;
+  border: 1px solid var(--hs-line);
+  border-radius: var(--hs-radius);
+  box-shadow: var(--hs-shadow);
+  padding: 16px 18px;
+}
+
+.vis-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vis-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.vis-search .el-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.vis-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--hs-line-soft);
+}
+
+.vis-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--hs-line);
+  background: #fff;
+  color: var(--hs-text-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.vis-chip .el-icon {
+  font-size: 14px;
+  color: var(--tone-fg, var(--hs-text-muted));
+}
+
+.vis-chip:hover {
+  border-color: var(--tone-soft, var(--hs-primary-100));
+  background: var(--tone-bg, var(--hs-primary-50));
+  color: var(--tone-fg, var(--hs-primary-ink));
+}
+
+.vis-chip.is-active {
+  border-color: var(--hs-primary);
+  background: var(--hs-primary);
+  color: #fff;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.22);
+}
+
+.vis-chip.is-active .el-icon {
+  color: #fff;
+}
+
+.vis-chip:focus-visible,
+.vis-segment button:focus-visible {
+  outline: 2px solid var(--hs-primary);
+  outline-offset: 2px;
+}
+
+.vis-reset {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.vis-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.vis-segment button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hs-text-muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.vis-segment button .el-icon {
+  font-size: 13px;
+}
+
+.vis-segment button:hover {
+  color: var(--hs-primary-ink);
+}
+
+.vis-segment button.is-active {
+  background: #fff;
+  color: var(--hs-primary-ink);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+
+.vis-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 2px 0;
+  font-size: 12.5px;
+  color: var(--hs-text-muted);
+}
+
+.vis-result b {
+  color: var(--hs-text);
+  font-weight: 700;
+}
+
+.vis-result__divider {
+  width: 1px;
+  height: 12px;
+  background: var(--hs-line);
+}
+
+.vis-body {
+  position: relative;
+  min-height: 220px;
+  margin-top: 16px;
+}
+
+.vis-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.vis-card {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid var(--hs-line);
+  border-radius: var(--hs-radius);
+  box-shadow: var(--hs-shadow);
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.vis-card:hover {
+  transform: translateY(-3px);
+  border-color: #dbeafe;
+  box-shadow: var(--hs-shadow-hover);
+}
+
+.vis-pager {
+  display: flex;
+  justify-content: center;
+  padding-top: 20px;
+}
+
+/* 色调令牌：分类图标、技能标签、等级标识共用 */
+.vis-tone-blue {
+  --tone-fg: #2563eb;
+  --tone-bg: #eff6ff;
+  --tone-soft: #bfdbfe;
+}
+
+.vis-tone-teal {
+  --tone-fg: #0d9488;
+  --tone-bg: #ecfdf7;
+  --tone-soft: #99f6e4;
+}
+
+.vis-tone-amber {
+  --tone-fg: #b45309;
+  --tone-bg: #fff7ed;
+  --tone-soft: #fde68a;
+}
+
+.vis-tone-violet {
+  --tone-fg: #7c3aed;
+  --tone-bg: #f5f3ff;
+  --tone-soft: #ddd6fe;
+}
+
+.vis-tone-rose {
+  --tone-fg: #db2777;
+  --tone-bg: #fdf2f8;
+  --tone-soft: #fbcfe8;
+}
+
+.vis-tone-orange {
+  --tone-fg: #ea580c;
+  --tone-bg: #fff7ed;
+  --tone-soft: #fed7aa;
+}
+
+.vis-tone-cyan {
+  --tone-fg: #0891b2;
+  --tone-bg: #ecfeff;
+  --tone-soft: #a5f3fc;
+}
+
+.vis-tone-green {
+  --tone-fg: #15803d;
+  --tone-bg: #ecfdf3;
+  --tone-soft: #bbf7d0;
+}
+
+.vis-tone-slate {
+  --tone-fg: #475569;
+  --tone-bg: #f1f5f9;
+  --tone-soft: #e2e8f0;
+}
+
+/* 状态颜色标识 */
+.vis-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--st-bg);
+  color: var(--st-fg);
+}
+
+.vis-status .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.vis-status .dot.is-pulse {
+  animation: vis-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes vis-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+.vis-status--green {
+  --st-bg: #ecfdf3;
+  --st-fg: #15803d;
+}
+
+.vis-status--amber {
+  --st-bg: #fff7ed;
+  --st-fg: #c2410c;
+}
+
+.vis-status--red {
+  --st-bg: #fef2f2;
+  --st-fg: #b91c1c;
+}
+
+.vis-status--blue {
+  --st-bg: #eff6ff;
+  --st-fg: #1d4ed8;
+}
+
+.vis-status--violet {
+  --st-bg: #f5f3ff;
+  --st-fg: #6d28d9;
+}
+
+.vis-status--slate {
+  --st-bg: #f1f5f9;
+  --st-fg: #475569;
+}
+
+/* 等级标识 */
+.vis-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.vis-level .el-icon {
+  font-size: 12px;
+}
+
+/* 卡片通用进度条（复用全局 .progress 样式，仅细化尺寸） */
+.vis-card .progress {
+  height: 7px;
+}
+
+@media (max-width: 1024px) {
+  .vis-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .vis-page {
+    padding: 16px 14px 48px;
+  }
+
+  .vis-panel {
+    padding: 14px;
+  }
+
+  .vis-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .vis-segment {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .vis-segment button {
+    flex: 1 0 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .vis-reset {
+    margin-left: 0;
+  }
+
+  .vis-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* 移动端适配：客户端与服务人员端（<= 768px），管理端仍按 PC 使用 */
 @media (max-width: 768px) {
   .el-form:not(.el-form--inline) .el-form-item {

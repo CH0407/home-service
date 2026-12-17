@@ -94,6 +94,13 @@ export const SCORE_LEVEL = {
   IMPROVING: { text: '新手', type: 'info' },
 }
 
+/** 等级对应的可视化色调（与服务项目 / 服务人员卡片共用） */
+const LEVEL_TONES = { EXCELLENT: 'amber', GOOD: 'blue', PASS: 'green', IMPROVING: 'slate' }
+
+export function scoreLevelTone(level) {
+  return LEVEL_TONES[level] || 'slate'
+}
+
 /** 支付渠道 */
 export const PAYMENT_CHANNEL = {
   WECHAT: { text: '微信支付' },
@@ -165,4 +172,48 @@ export function categoryImage(category) {
     家电维修: 'images/services/appliance.jpg',
   }
   return map[category] || 'images/services/default.jpg'
+}
+
+/**
+ * 服务分类可视化元信息：图标名 + 色调。
+ * 服务项目卡片与人员技能标签共用同一套映射，保证两个界面视觉一致。
+ */
+export const CATEGORY_VISUALS = {
+  保洁清洗: { icon: 'Brush', tone: 'blue' },
+  开荒保洁: { icon: 'House', tone: 'teal' },
+  家电维修: { icon: 'Tools', tone: 'amber' },
+  母婴护理: { icon: 'FirstAidKit', tone: 'rose' },
+  老人陪护: { icon: 'User', tone: 'violet' },
+  烹饪保姆: { icon: 'Food', tone: 'orange' },
+  搬家搬运: { icon: 'Van', tone: 'cyan' },
+  其他: { icon: 'Box', tone: 'slate' },
+}
+
+/** 分类 / 技能文本 → 可视化元信息，支持技能多词文本按关键词兜底匹配 */
+export function categoryVisual(category) {
+  const key = String(category || '').trim()
+  if (!key) return CATEGORY_VISUALS.其他
+  if (CATEGORY_VISUALS[key]) return CATEGORY_VISUALS[key]
+
+  const rules = [
+    { keywords: ['开荒'], visual: CATEGORY_VISUALS.开荒保洁 },
+    { keywords: ['保洁', '清洗', '玻璃'], visual: CATEGORY_VISUALS.保洁清洗 },
+    { keywords: ['家电', '维修', '空调', '洗衣机'], visual: CATEGORY_VISUALS.家电维修 },
+    { keywords: ['母婴', '月嫂', '育婴', '育儿'], visual: CATEGORY_VISUALS.母婴护理 },
+    { keywords: ['老人', '养老', '陪护', '护理'], visual: CATEGORY_VISUALS.老人陪护 },
+    { keywords: ['烹饪', '保姆', '餐', '厨'], visual: CATEGORY_VISUALS.烹饪保姆 },
+    { keywords: ['搬家', '搬运', '运输'], visual: CATEGORY_VISUALS.搬家搬运 },
+  ]
+  const hit = rules.find((rule) => rule.keywords.some((word) => key.includes(word)))
+  return hit ? hit.visual : CATEGORY_VISUALS.其他
+}
+
+/** 服务人员技能文本拆分：兼容英文逗号、中文逗号、顿号等分隔 */
+export function splitSkills(serviceType) {
+  const text = String(serviceType || '').trim()
+  if (!text) return []
+  return text
+    .split(/[,，、/|]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
 }

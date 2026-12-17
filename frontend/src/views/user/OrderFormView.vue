@@ -118,6 +118,7 @@ watch(
   (value) => {
     if (value && !isEdit.value) form.itemId = Number(value)
   },
+  { immediate: true },
 )
 
 async function loadOptions() {

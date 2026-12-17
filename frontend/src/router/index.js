@@ -36,6 +36,13 @@ const routes = [
         meta: { title: '服务项目' },
       },
       {
+        // 服务项目详情：公开只读，支持从列表、首页、工作台统一跳转
+        path: 'items/:id',
+        name: 'item-detail',
+        component: () => import('@/views/user/ItemDetailView.vue'),
+        meta: { title: '项目详情' },
+      },
+      {
         path: 'staffs',
         name: 'staffs',
         component: () => import('@/views/user/StaffListView.vue'),

@@ -251,6 +251,11 @@ function recommendedTone(index) {
   return ['ico-blue', 'ico-teal', 'ico-violet'][index % 3]
 }
 
+function goItemDetail(item) {
+  if (!item?.id) return
+  router.push({ name: 'item-detail', params: { id: item.id } })
+}
+
 /* ---------------- 服务人员工作台 ---------------- */
 const staffLoading = ref(false)
 const staff = reactive({
@@ -537,7 +542,16 @@ onMounted(loadAll)
             </template>
             <el-empty v-if="customer.items.length === 0" description="暂无推荐项目" :image-size="60" />
             <div v-else class="rec-grid">
-              <div v-for="(item, index) in customer.items" :key="item.id" class="rec">
+              <div
+                v-for="(item, index) in customer.items"
+                :key="item.id"
+                class="rec"
+                role="link"
+                tabindex="0"
+                :aria-label="`查看 ${item.name} 详情`"
+                @click="goItemDetail(item)"
+                @keyup.enter="goItemDetail(item)"
+              >
                 <div class="rec__thumb" :class="recommendedTone(index)">
                   <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.name" />
                   <el-icon v-else :size="24"><Document /></el-icon>
@@ -549,7 +563,7 @@ onMounted(loadAll)
                   <el-button
                     size="small"
                     type="primary"
-                    @click="router.push({ path: '/orders/new', query: { itemId: item.id } })"
+                    @click.stop="router.push({ path: '/orders/new', query: { itemId: item.id } })"
                   >
                     预约
                   </el-button>
@@ -986,6 +1000,19 @@ onMounted(loadAll)
   padding: 12px;
   background: #fff;
   min-width: 0;
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.rec:hover {
+  transform: translateY(-2px);
+  border-color: #dbeafe;
+  box-shadow: var(--hs-shadow-hover);
+}
+
+.rec:focus-visible {
+  outline: 2px solid var(--hs-primary);
+  outline-offset: 2px;
 }
 
 .rec__thumb {
