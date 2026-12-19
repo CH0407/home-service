@@ -35,7 +35,7 @@
 | 框架 | Spring Boot `4.1.3`、Spring MVC |
 | 持久层 | Spring Data JPA、Hibernate |
 | 数据库 | MySQL 8 |
-| 数据库迁移 | Flyway，当前 30 个版本脚本 |
+| 数据库迁移 | Flyway，当前 31 个版本脚本 |
 | 安全 | Spring Security、JJWT `0.12.6`、BCrypt 权限点鉴权 |
 | 校验与异常 | Jakarta Validation、统一响应和异常处理 |
 | 辅助与测试 | Lombok、JUnit 5、MockMvc、JaCoCo |
@@ -68,7 +68,7 @@ home-service/
 │     │  ├─ security/ config/ common/ dto/
 │     ├─ main/resources/
 │     │  ├─ application*.yml
-│     │  └─ db/migration/V1...V30.sql  # Flyway 完整迁移链
+│     │  └─ db/migration/V1...V31.sql  # Flyway 完整迁移链
 │     └─ test/java/com/homeservice/    # 34 个测试套件
 ├─ frontend/
 │  ├─ vite.config.js                   # /api、/uploads → 8081
@@ -99,7 +99,7 @@ home-service/
 | 通知 | 站内通知、未读、全部已读、单条已读、订单/申请/投诉/项目业务跳转 |
 | 管理端 | 用户与权限、项目、人员、订单、投诉、结算、配置、排名和日志管理 |
 
-数据库当前有 27 张业务表，由 30 个 Flyway 迁移脚本管理。`dev` 启动会幂等写入 27 个账号、10 个分类、50 个服务项目、20 笔演示订单、5 个服务人员及排班和排名数据。
+数据库当前有 28 张业务表，由 31 个 Flyway 迁移脚本管理。`dev` 启动会幂等写入 27 个账号、10 个分类、50 个服务项目、20 笔演示订单、5 个服务人员及排班和排名数据。
 
 ---
 
@@ -246,7 +246,7 @@ npm run build
 
 - 后端：34 个测试套件、273 条测试，`0` 失败、`0` 错误、`0` 跳过。
 - 前端：`vite build` 成功，1815 个模块完成生产构建。
-- Flyway：MySQL 8.4 上 30 个迁移全部校验通过。
+- Flyway：MySQL 8.4 上 31 个迁移全部校验通过。
 
 注意：当前测试配置直接使用本地 MySQL `home_service_test`，测试会写入和修改数据，并非隔离的内存数据库。不要把它指向重要数据库。
 
