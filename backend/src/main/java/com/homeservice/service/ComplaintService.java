@@ -20,6 +20,7 @@ import com.homeservice.repository.ComplaintRepository;
 import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.SysUserRepository;
 import com.homeservice.security.AuthUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -35,10 +36,11 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 
 /**
- * 投诉工单：已完成订单不允许退款，售后由客户提交投诉，客服给出解决方案与补偿方式。
+ * 投诉与客服工单：支付后、服务中和完成后 7 天内可提交，首次响应 SLA 为 24 小时。
  *
  * <p>补偿方式限定为线上现金红包 / 优惠券并记录金额，不提供线下转账入口。</p>
  */
@@ -60,11 +62,13 @@ public class ComplaintService {
     private final ServiceOrderRepository orderRepository;
     private final OrderPaymentRepository paymentRepository;
     private final StaffRepository staffRepository;
+    private final SysUserRepository userRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
+    private final PlatformConfigService configService;
     private final JsonMapper jsonMapper;
 
-    /** 客户提交投诉：仅限本人已完成订单，或已取消且已支付（扣了取消费）的订单。 */
+    /** 客户提交投诉或服务中异常工单；不要求订单已经完成。 */
     @Transactional(rollbackFor = Exception.class)
     public ComplaintResponse create(AuthUser operator, Long orderId, ComplaintCreateRequest request) {
         if (operator.role() == UserRole.ADMIN || operator.role() == UserRole.SUPER_ADMIN) {
@@ -76,7 +80,8 @@ public class ComplaintService {
             throw new BizException(80005, "无权投诉该订单", HttpStatus.FORBIDDEN);
         }
         if (!isComplaintable(order)) {
-            throw new BizException(80002, "仅已完成订单或已取消且已支付的订单可发起投诉", HttpStatus.CONFLICT);
+            throw new BizException(80002, "仅已支付且处于待服务、服务中或完成后 7 天内的订单可发起投诉",
+                    HttpStatus.CONFLICT);
         }
         if (complaintRepository.existsByOrderIdAndStatusIn(orderId, OPEN_STATUSES)) {
             throw new BizException(80002, "该订单已有处理中的投诉，请等待客服处理", HttpStatus.CONFLICT);
@@ -92,6 +97,7 @@ public class ComplaintService {
         complaint.setStatus(ComplaintStatus.PENDING);
         complaint.setCompensationType(CompensationType.NONE);
         complaint.setCompensationAmountFen(0L);
+        complaint.setResponseDueAt(LocalDateTime.now().plusHours(24));
         Complaint saved = complaintRepository.save(complaint);
 
         notificationService.send(operator.id(), "投诉已提交",
@@ -127,6 +133,9 @@ public class ComplaintService {
             throw new BizException(80002, "该投诉已处理完毕", HttpStatus.CONFLICT);
         }
         long amount = request.compensationAmountFen() == null ? 0L : request.compensationAmountFen();
+        if (request.compensationType() == CompensationType.RED_PACKET) {
+            throw new BizException(10001, "首版不提供现金红包转账，请使用退款、免费返工或平台优惠券");
+        }
         if (request.compensationType() == CompensationType.NONE) {
             // 不补偿时金额必须为 0，避免残留金额与补偿方式不一致
             amount = 0L;
@@ -139,7 +148,13 @@ public class ComplaintService {
         complaint.setCompensationType(request.compensationType());
         complaint.setCompensationAmountFen(amount);
         complaint.setHandlerId(operator.id());
-        complaint.setHandledAt(request.status() == ComplaintStatus.PROCESSING ? null : java.time.LocalDateTime.now());
+        if (complaint.getAssigneeId() == null) {
+            complaint.setAssigneeId(operator.id());
+        }
+        if (complaint.getFirstRespondedAt() == null) {
+            complaint.setFirstRespondedAt(LocalDateTime.now());
+        }
+        complaint.setHandledAt(request.status() == ComplaintStatus.PROCESSING ? null : LocalDateTime.now());
         Complaint saved = complaintRepository.save(complaint);
 
         String compensation = request.compensationType() == CompensationType.NONE
@@ -161,11 +176,65 @@ public class ComplaintService {
     // ------------------------------------------------------------------
 
     private boolean isComplaintable(ServiceOrder order) {
-        if (order.getStatus() == OrderStatus.COMPLETED) {
+        if (!paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.SUCCESS)) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (order.getStatus() == OrderStatus.CONFIRMED
+                || (order.getStatus() == OrderStatus.IN_SERVICE && order.getStartedAt() != null)) {
             return true;
         }
+        if (order.getStatus() == OrderStatus.COMPLETED && order.getCompletedAt() != null) {
+            return !order.getCompletedAt().plusDays(configService.settlementHoldDays()).isBefore(now);
+        }
         return order.getStatus() == OrderStatus.CANCELLED
-                && paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.SUCCESS);
+                && order.getRefundedFen() != null
+                && paidFen(order.getId()) > order.getRefundedFen();
+    }
+
+    private long paidFen(Long orderId) {
+        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+                .mapToLong(payment -> payment.getAmountFen() == null ? 0L : payment.getAmountFen())
+                .sum();
+    }
+
+    /**
+     * 处理客服 SLA：首次响应前 12 小时提醒，超过 24 小时升级给超级管理员。
+     * 返回 [提醒数, 升级数]，供定时任务记录。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int[] processResponseSla() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Complaint> reminders = complaintRepository
+                .findByStatusAndFirstRespondedAtIsNullAndReminderSentAtIsNullAndResponseDueAtBetween(
+                        ComplaintStatus.PENDING, now, now.plusHours(12));
+        for (Complaint complaint : reminders) {
+            complaint.setReminderSentAt(now);
+            complaintRepository.save(complaint);
+            if (complaint.getAssigneeId() != null) {
+                notificationService.send(complaint.getAssigneeId(), "投诉工单即将超时",
+                        "投诉工单 " + complaint.getId() + " 距离 24 小时首次响应截止不足 12 小时。",
+                        NotificationType.SYSTEM, NotificationRelatedType.COMPLAINT, complaint.getId());
+            }
+        }
+        List<Complaint> overdue = complaintRepository
+                .findByStatusAndFirstRespondedAtIsNullAndEscalatedAtIsNullAndResponseDueAtBefore(
+                        ComplaintStatus.PENDING, now);
+        List<Long> superAdmins = userRepository
+                .findByRoleAndStatus(UserRole.SUPER_ADMIN,
+                        com.homeservice.entity.enums.UserStatus.ACTIVE)
+                .stream().map(com.homeservice.entity.SysUser::getId).toList();
+        for (Complaint complaint : overdue) {
+            complaint.setEscalatedAt(now);
+            complaintRepository.save(complaint);
+            for (Long superAdminId : superAdmins) {
+                notificationService.send(superAdminId, "投诉工单已超时",
+                        "投诉工单 " + complaint.getId() + " 已超过 24 小时未首次响应，请立即介入。",
+                        NotificationType.SYSTEM, NotificationRelatedType.COMPLAINT, complaint.getId());
+            }
+        }
+        return new int[]{reminders.size(), overdue.size()};
     }
 
     /** 图片只允许使用本平台上传接口返回的地址，最多 3 张。 */

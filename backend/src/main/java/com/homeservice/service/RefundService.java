@@ -9,6 +9,7 @@ import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.enums.PaymentStatus;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.RefundStatus;
+import com.homeservice.entity.enums.PaymentChannel;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.OrderRefundRepository;
@@ -69,11 +70,14 @@ public class RefundService {
                 .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
                 .findFirst()
                 .orElseThrow(() -> new BizException(110002, "订单暂无成功支付记录", HttpStatus.CONFLICT));
-
         long refunded = order.getRefundedFen() == null ? 0 : order.getRefundedFen();
         long refundable = payment.getAmountFen() - refunded;
         if (request.amountFen() > refundable) {
             throw new BizException(110001, "退款金额超出可退范围", HttpStatus.CONFLICT);
+        }
+        if (payment.getChannel() != PaymentChannel.MOCK) {
+            throw new BizException(110003, "真实支付渠道退款适配器尚未配置，不能直接标记退款成功",
+                    HttpStatus.CONFLICT);
         }
 
         OrderRefund refund = new OrderRefund();

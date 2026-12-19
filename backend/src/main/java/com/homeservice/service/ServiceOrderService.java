@@ -18,6 +18,7 @@ import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderAction;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.PaymentStatus;
+import com.homeservice.entity.enums.PaymentChannel;
 import com.homeservice.entity.enums.RefundStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.StaffStatus;
@@ -95,6 +96,7 @@ public class ServiceOrderService {
     private final ServiceOrderStatusMachine orderStatusMachine;
     private final PlatformConfigService configService;
     private final StaffScheduleService scheduleService;
+    private final ServicePricingService pricingService;
     private final JsonMapper jsonMapper;
 
     @Transactional(rollbackFor = Exception.class)
@@ -112,6 +114,7 @@ public class ServiceOrderService {
         if (item.getStatus() != ServiceItemStatus.ON_SALE) {
             throw new BizException(80004, "服务项目已下架", HttpStatus.CONFLICT);
         }
+        ServicePricingService.PricingResult pricing = pricingService.calculate(item, request.quantity());
         // 预约时限：最晚提前量 + 可提前预约天数，与可约时段列表口径保持一致
         assertWithinBookingWindow(request.serviceStartAt());
         Staff staff = request.staffId() == null ? null : requireBookableStaff(request.staffId());
@@ -121,7 +124,7 @@ public class ServiceOrderService {
         // 按时段选人：所选人员的已排班窗口与已有订单时段均需可用
         if (staff != null) {
             scheduleService.validateBooking(staff.getId(), request.serviceStartAt(),
-                    endTime(item, request.serviceStartAt()));
+                    endTime(item, request.quantity(), request.serviceStartAt()));
         }
         if (orderRepository.existsByUserIdAndItemIdAndStatusIn(userId, item.getId(), ACTIVE_STATUSES)) {
             throw new BizException(80002, "该服务项目已有进行中的订单，请勿重复下单", HttpStatus.CONFLICT);
@@ -130,7 +133,8 @@ public class ServiceOrderService {
         if (activeOrders.size() >= configService.maxActiveOrdersPerUser()) {
             throw new BizException(80002, "在途订单数量已达上限，请先完成或取消已有订单", HttpStatus.CONFLICT);
         }
-        assertNoTimeConflict(activeOrders, request.serviceStartAt(), endTime(item, request.serviceStartAt()));
+        assertNoTimeConflict(activeOrders, request.serviceStartAt(),
+                endTime(item, request.quantity(), request.serviceStartAt()));
         if (request.addressId() != null) {
             addressRepository.findByIdAndUserId(request.addressId(), userId)
                     .orElseThrow(() -> new BizException(40400, "地址不存在", HttpStatus.NOT_FOUND));
@@ -141,6 +145,8 @@ public class ServiceOrderService {
         order.setUserId(userId);
         order.setItemId(item.getId());
         order.setStaffId(staff == null ? null : staff.getId());
+        order.setOfferExpiresAt(staff == null ? null
+                : LocalDateTime.now().plusMinutes(configService.workerOfferTimeoutMinutes()));
         order.setAddressId(request.addressId());
         order.setContactName(request.contactName().trim());
         order.setContactPhone(request.contactPhone().trim());
@@ -148,10 +154,10 @@ public class ServiceOrderService {
         order.setItemNameSnapshot(item.getName());
         order.setUnitPriceFen(item.getPriceFen());
         order.setQuantity(request.quantity());
-        order.setTotalAmountFen((long) item.getPriceFen() * request.quantity());
+        order.setTotalAmountFen((long) pricing.totalAmountFen());
         order.setStatus(OrderStatus.PENDING_CONFIRM);
         order.setServiceStartAt(request.serviceStartAt());
-        order.setServiceEndAt(endTime(item, request.serviceStartAt()));
+        order.setServiceEndAt(endTime(item, request.quantity(), request.serviceStartAt()));
         order.setCancelFeeFen(0);
         order.setRefundedFen(0L);
         order.setRemark(request.remark());
@@ -169,7 +175,7 @@ public class ServiceOrderService {
                 log.warn("订单 {} 指派通知发送失败：{}", saved.getOrderNo(), ex.getMessage());
             }
         }
-        return OrderResponse.from(saved, staff == null ? null : staff.getName());
+        return toResponse(saved, operator);
     }
 
     /**
@@ -184,13 +190,13 @@ public class ServiceOrderService {
         if ("staff".equals(normalized)) {
             Staff staff = requireOwnStaff(operator);
             return toPageResult(orderRepository.searchByStaff(staff.getId(), status,
-                    blankToNull(keyword), pageable));
+                    blankToNull(keyword), pageable), operator);
         }
         if (!"customer".equals(normalized)) {
             throw new BizException(10001, "订单视角仅支持 customer 或 staff");
         }
         return toPageResult(orderRepository.searchByUser(operator.id(), status,
-                blankToNull(keyword), pageable));
+                blankToNull(keyword), pageable), operator);
     }
 
     public PageResult<OrderResponse> listAll(OrderStatus status, String keyword, LocalDateTime start, LocalDateTime end,
@@ -203,12 +209,12 @@ public class ServiceOrderService {
     public OrderResponse getMine(AuthUser operator, Long id) {
         ServiceOrder order = findOrder(id);
         requireDetailAccess(operator, order);
-        return OrderResponse.from(order, staffName(order.getStaffId()));
+        return toResponse(order, operator);
     }
 
     public OrderResponse getAdmin(Long id) {
         ServiceOrder order = findOrder(id);
-        return OrderResponse.from(order, staffName(order.getStaffId()));
+        return toResponse(order);
     }
 
     /** 取消试算：返回是否可取消、取消费、预计退款与规则说明。 */
@@ -233,6 +239,7 @@ public class ServiceOrderService {
         OrderStatus from = order.getStatus();
         order.setStatus(orderStatusMachine.transit(from, Action.CONFIRM));
         order.setAcceptedAt(LocalDateTime.now());
+        order.setOfferExpiresAt(null);
         flushGuardingSlot(order);
         Staff staff = occupyStaff(order.getStaffId());
         cancelCompetingPendingOrders(order);
@@ -244,7 +251,7 @@ public class ServiceOrderService {
         notificationService.send(saved.getUserId(), "订单已确认",
                 "订单 " + saved.getOrderNo() + " 已确认，请按时在家等候。", NotificationType.ORDER,
                 NotificationRelatedType.ORDER, saved.getId());
-        return OrderResponse.from(saved, staff == null ? null : staff.getName());
+        return toResponse(saved, operator);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -268,7 +275,7 @@ public class ServiceOrderService {
         notificationService.send(saved.getUserId(), "订单已拒绝",
                 "订单 " + saved.getOrderNo() + " 已被拒绝：" + trimmed, NotificationType.ORDER,
                 NotificationRelatedType.ORDER, saved.getId());
-        return OrderResponse.from(saved, staffName(saved.getStaffId()));
+        return toResponse(saved, operator);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -298,12 +305,15 @@ public class ServiceOrderService {
                 operatorType(operator), operator.id(), saved.getCancelReason());
         log.info("order cancelled: orderId={}, orderNo={}, from={}, cancelFeeFen={}, refundFen={}, operatorId={}",
                 saved.getId(), saved.getOrderNo(), from, quote.cancelFeeFen(), refunded, operator.id());
+        PaymentChannel paidChannel = latestSuccessChannel(saved.getId());
         String message = refunded > 0
-                ? "订单 " + saved.getOrderNo() + " 已取消，退款 " + fenToYuan(refunded) + " 元将原路退回。"
+                ? (paidChannel == PaymentChannel.MOCK
+                ? "订单 " + saved.getOrderNo() + " 已取消，测试退款 " + fenToYuan(refunded) + " 元已记录。"
+                : "订单 " + saved.getOrderNo() + " 已取消，退款处理中。")
                 : "订单 " + saved.getOrderNo() + " 已取消。";
         notificationService.send(saved.getUserId(), "订单已取消", message, NotificationType.ORDER,
                 NotificationRelatedType.ORDER, saved.getId());
-        return OrderResponse.from(saved, staffName(saved.getStaffId()));
+        return toResponse(saved, operator);
     }
 
     /**
@@ -314,6 +324,7 @@ public class ServiceOrderService {
     public OrderResponse start(AuthUser operator, Long id, List<String> photos) {
         ServiceOrder order = findOrderForUpdate(id);
         requireStaffOrAdmin(operator, order);
+        requirePaidBeforeService(order);
         List<String> normalized = normalizePhotos(photos);
         OrderStatus from = order.getStatus();
         order.setStatus(orderStatusMachine.transit(from, Action.START));
@@ -327,7 +338,7 @@ public class ServiceOrderService {
         notificationService.send(saved.getUserId(), "服务已开始",
                 "订单 " + saved.getOrderNo() + " 的服务人员已到达现场并开始服务。", NotificationType.ORDER,
                 NotificationRelatedType.ORDER, saved.getId());
-        return OrderResponse.from(saved, staffName(saved.getStaffId()));
+        return toResponse(saved, operator);
     }
 
     /** 现场照片：1-3 张，只接受本平台上传接口返回的地址。 */
@@ -354,6 +365,7 @@ public class ServiceOrderService {
     public OrderResponse complete(AuthUser operator, Long id) {
         ServiceOrder order = findOrderForUpdate(id);
         requireAccess(operator, order);
+        requirePaidBeforeService(order);
         OrderStatus from = order.getStatus();
         order.setStatus(orderStatusMachine.transit(from, Action.COMPLETE));
         order.setCompletedAt(LocalDateTime.now());
@@ -383,7 +395,7 @@ public class ServiceOrderService {
             staffRepository.findById(saved.getStaffId())
                     .ifPresent(staff -> staffScoreService.recalculate(staff.getUserId(), "订单完成重算"));
         }
-        return OrderResponse.from(saved, staffName(saved.getStaffId()));
+        return toResponse(saved, operator);
     }
 
     /** 定时任务调用：取消超过 48 小时仍未确认的订单。 */
@@ -411,6 +423,67 @@ public class ServiceOrderService {
         return cancelled;
     }
 
+    /** 服务人员接单后超过支付窗口仍未付款：自动取消并释放人员，不产生取消费。 */
+    @Transactional(rollbackFor = Exception.class)
+    public int cancelExpiredUnpaidOrders() {
+        LocalDateTime deadline = LocalDateTime.now().minusMinutes(configService.paymentTimeoutMinutes());
+        List<ServiceOrder> expired = orderRepository.findByStatusAndAcceptedAtBefore(OrderStatus.CONFIRMED, deadline);
+        int cancelled = 0;
+        for (ServiceOrder candidate : expired) {
+            ServiceOrder order = findOrderForUpdate(candidate.getId());
+            if (order.getStatus() != OrderStatus.CONFIRMED
+                    || order.getAcceptedAt() == null
+                    || order.getAcceptedAt().isAfter(deadline)
+                    || paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.SUCCESS)) {
+                continue;
+            }
+            order.setStatus(orderStatusMachine.transit(order.getStatus(), Action.CANCEL));
+            order.setCancelledAt(LocalDateTime.now());
+            order.setCancelledBy(OperatorType.SYSTEM);
+            order.setCancelReason("接单后超过 " + configService.paymentTimeoutMinutes() + " 分钟未支付，系统自动取消");
+            ServiceOrder saved = orderRepository.save(order);
+            releaseStaff(saved.getId(), saved.getStaffId());
+            writeLog(saved, OrderAction.CANCEL, OrderStatus.CONFIRMED, OrderStatus.CANCELLED,
+                    OperatorType.SYSTEM, null, saved.getCancelReason());
+            notificationService.send(saved.getUserId(), "订单已自动取消",
+                    "订单 " + saved.getOrderNo() + " 接单后超过支付时限未支付，已自动取消并释放服务人员。",
+                    NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId());
+            cancelled++;
+        }
+        return cancelled;
+    }
+
+    /** 服务人员接单邀请超时：邀请失效，订单进入已拒绝并等待客户重选或平台改派。 */
+    @Transactional(rollbackFor = Exception.class)
+    public int expireWorkerOffers() {
+        LocalDateTime now = LocalDateTime.now();
+        List<ServiceOrder> expired = orderRepository.findByStatusAndOfferExpiresAtBefore(
+                OrderStatus.PENDING_CONFIRM, now);
+        int count = 0;
+        for (ServiceOrder candidate : expired) {
+            ServiceOrder order = findOrderForUpdate(candidate.getId());
+            if (order.getStatus() != OrderStatus.PENDING_CONFIRM
+                    || order.getOfferExpiresAt() == null
+                    || order.getOfferExpiresAt().isAfter(now)) {
+                continue;
+            }
+            order.setStatus(orderStatusMachine.transit(order.getStatus(), Action.REJECT));
+            order.setCancelledAt(now);
+            order.setCancelledBy(OperatorType.SYSTEM);
+            order.setCancelReason("服务人员未在 " + configService.workerOfferTimeoutMinutes()
+                    + " 分钟内确认接单，邀请已失效");
+            order.setOfferExpiresAt(null);
+            ServiceOrder saved = orderRepository.save(order);
+            writeLog(saved, OrderAction.REJECT, OrderStatus.PENDING_CONFIRM, OrderStatus.REJECTED,
+                    OperatorType.SYSTEM, null, saved.getCancelReason());
+            notificationService.send(saved.getUserId(), "服务人员接单邀请已超时",
+                    "订单 " + saved.getOrderNo() + " 未被及时确认，请重新选择服务人员或取消后重新下单。",
+                    NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId());
+            count++;
+        }
+        return count;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public OrderResponse reschedule(AuthUser operator, Long id, LocalDateTime newStart) {
         ServiceOrder order = findOrderForUpdate(id);
@@ -426,47 +499,70 @@ public class ServiceOrderService {
         }
         assertWithinBookingWindow(newStart);
         LocalDateTime oldStart = order.getServiceStartAt();
-        ServiceItem item = itemRepository.findById(order.getItemId()).orElse(null);
+        ServiceItem item = itemRepository.findById(order.getItemId())
+                .orElseThrow(() -> new BizException(60003, "服务项目不存在", HttpStatus.NOT_FOUND));
         // 与创建订单口径一致：改约后的时间不能与该客户其他进行中订单重叠
         List<ServiceOrder> otherActiveOrders = orderRepository
                 .findByUserIdAndStatusIn(order.getUserId(), ACTIVE_STATUSES).stream()
                 .filter(other -> !other.getId().equals(order.getId()))
                 .toList();
-        assertNoTimeConflict(otherActiveOrders, newStart, endTime(item, newStart));
+        assertNoTimeConflict(otherActiveOrders, newStart, endTime(item, order.getQuantity(), newStart));
         // 已指派人员的订单改约时，同样要落在该人员可约时段内且不与其其他订单冲突
         if (order.getStaffId() != null) {
-            scheduleService.validateBooking(order.getStaffId(), newStart, endTime(item, newStart), order.getId());
+            scheduleService.validateBooking(order.getStaffId(), newStart,
+                    endTime(item, order.getQuantity(), newStart), order.getId());
         }
         order.setServiceStartAt(newStart);
-        order.setServiceEndAt(endTime(item, newStart));
+        order.setServiceEndAt(endTime(item, order.getQuantity(), newStart));
         ServiceOrder saved = saveGuardingSlot(order);
         writeRescheduleLog(saved, oldStart, newStart, operator.id());
         notificationService.send(saved.getUserId(), "改约提醒",
                 "订单 " + saved.getOrderNo() + " 的上门时间已调整。", NotificationType.RESCHEDULE,
                 NotificationRelatedType.ORDER, saved.getId());
-        return OrderResponse.from(saved, staffName(saved.getStaffId()));
+        notifyStaff(saved, "订单改约提醒",
+                "订单 " + saved.getOrderNo() + " 的上门时间已调整为 "
+                        + saved.getServiceStartAt() + "，请确认新的履约安排。");
+        return toResponse(saved, operator);
     }
 
-    /** 改派：待确认或已拒绝订单可重新指派人员并回到待确认。 */
+    /** 改派：服务开始前可重新指派人员并回到待确认，已支付状态保持不变。 */
     @Transactional(rollbackFor = Exception.class)
     public OrderResponse reassign(AuthUser operator, Long id, Long staffId) {
         ServiceOrder order = findOrderForUpdate(id);
-        if (order.getStatus() != OrderStatus.PENDING_CONFIRM && order.getStatus() != OrderStatus.REJECTED) {
+        if (order.getStatus() != OrderStatus.PENDING_CONFIRM
+                && order.getStatus() != OrderStatus.REJECTED
+                && order.getStatus() != OrderStatus.CONFIRMED) {
             throw statusError();
         }
         Staff newStaff = requireBookableStaff(staffId);
         scheduleService.validateBooking(newStaff.getId(), order.getServiceStartAt(), order.getServiceEndAt());
         OrderStatus from = order.getStatus();
         Long oldStaffId = order.getStaffId();
+        if (from == OrderStatus.CONFIRMED) {
+            releaseStaff(order.getId(), oldStaffId);
+        }
         order.setStatus(orderStatusMachine.transit(from, Action.REASSIGN));
         order.setStaffId(newStaff.getId());
+        order.setOfferExpiresAt(LocalDateTime.now().plusMinutes(configService.workerOfferTimeoutMinutes()));
         order.setCancelledAt(null);
         order.setCancelledBy(null);
         order.setCancelReason(null);
         order.setAcceptedAt(null);
         ServiceOrder saved = saveGuardingSlot(order);
         writeReassignLog(saved, from, oldStaffId, newStaff.getId(), operator.id(), "改派给 " + newStaff.getName());
-        return OrderResponse.from(saved, newStaff.getName());
+        if (oldStaffId != null && !oldStaffId.equals(newStaff.getId())) {
+            staffRepository.findById(oldStaffId).ifPresent(oldStaff ->
+                    notificationService.send(oldStaff.getUserId(), "订单已改派",
+                            "订单 " + saved.getOrderNo() + " 已由平台改派给其他服务人员。",
+                            NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId()));
+        }
+        notificationService.send(newStaff.getUserId(), "您有新的派单邀请",
+                "订单 " + saved.getOrderNo() + " 已由平台指派给您，请及时确认接单。",
+                NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId());
+        notificationService.send(saved.getUserId(), "订单服务人员已调整",
+                "订单 " + saved.getOrderNo() + " 已改派给 " + newStaff.getName() + "，等待其接单确认。",
+                NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId());
+        return toResponse(saved, operator);
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -552,6 +648,23 @@ public class ServiceOrderService {
                 staffRepository.save(staff);
             }
         });
+    }
+
+    /** 已支付是开始和完成服务的前置业务条件，不能只依赖前端隐藏按钮。 */
+    private void requirePaidBeforeService(ServiceOrder order) {
+        if (!paymentRepository.existsByOrderIdAndStatus(order.getId(), PaymentStatus.SUCCESS)) {
+            throw new BizException(80002, "订单尚未支付，不能开始或完成服务", HttpStatus.CONFLICT);
+        }
+    }
+
+    /** 订单关键变更同时通知已指派人员；历史未指派订单不发送。 */
+    private void notifyStaff(ServiceOrder order, String title, String content) {
+        if (order.getStaffId() == null) {
+            return;
+        }
+        staffRepository.findById(order.getStaffId()).ifPresent(staff ->
+                notificationService.send(staff.getUserId(), title, content,
+                        NotificationType.ORDER, NotificationRelatedType.ORDER, order.getId()));
     }
 
     /**
@@ -672,6 +785,14 @@ public class ServiceOrderService {
                 .sum();
     }
 
+    private PaymentChannel latestSuccessChannel(Long orderId) {
+        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+                .map(OrderPayment::getChannel)
+                .findFirst()
+                .orElse(null);
+    }
+
     /**
      * 取消订单自动退款：以最近一笔成功支付为退款来源，生成退款单并回写订单已退金额。
      *
@@ -686,6 +807,10 @@ public class ServiceOrderService {
         if (payment == null) {
             // 理论上试算已保证有待退金额；无成功支付时不做退款，避免生成无来源的退款单。
             return 0L;
+        }
+        if (payment.getChannel() != PaymentChannel.MOCK) {
+            throw new BizException(110003, "真实支付渠道退款适配器尚未配置，订单不能完成自动退款",
+                    HttpStatus.CONFLICT);
         }
         long amount = quote.refundableFen();
         String reason = quote.cancelFeeFen() > 0
@@ -844,11 +969,9 @@ public class ServiceOrderService {
         return order.getId();
     }
 
-    private LocalDateTime endTime(ServiceItem item, LocalDateTime start) {
-        if (item == null || item.getDurationMinutes() == null || item.getDurationMinutes() <= 0) {
-            return null;
-        }
-        return start.plusMinutes(item.getDurationMinutes());
+    private LocalDateTime endTime(ServiceItem item, Integer quantity, LocalDateTime start) {
+        int qty = quantity == null || quantity <= 0 ? 1 : quantity;
+        return start.plusMinutes(pricingService.calculate(item, qty).durationMinutes());
     }
 
     private String generateOrderNo() {
@@ -863,6 +986,10 @@ public class ServiceOrderService {
     }
 
     private PageResult<OrderResponse> toPageResult(Page<ServiceOrder> page) {
+        return toPageResult(page, null);
+    }
+
+    private PageResult<OrderResponse> toPageResult(Page<ServiceOrder> page, AuthUser viewer) {
         Set<Long> staffIds = page.getContent().stream()
                 .map(ServiceOrder::getStaffId)
                 .filter(Objects::nonNull)
@@ -871,12 +998,56 @@ public class ServiceOrderService {
                 ? Map.of()
                 : staffRepository.findAllById(staffIds).stream()
                         .collect(Collectors.toMap(Staff::getId, Staff::getName, (left, right) -> left));
-        return PageResult.from(page, order -> OrderResponse.from(order,
-                order.getStaffId() == null ? null : names.get(order.getStaffId())));
+        return PageResult.from(page, order -> toResponse(order,
+                order.getStaffId() == null ? null : names.get(order.getStaffId()), viewer));
     }
 
     private String staffName(Long staffId) {
         return staffId == null ? null : staffRepository.findById(staffId).map(Staff::getName).orElse(null);
+    }
+
+    /** 前端按 paid 判断是否显示支付和允许开始服务；金额与渠道均来自后端成功支付单。 */
+    private OrderResponse toResponse(ServiceOrder order) {
+        return toResponse(order, staffName(order.getStaffId()), null);
+    }
+
+    private OrderResponse toResponse(ServiceOrder order, String staffName) {
+        return toResponse(order, staffName, null);
+    }
+
+    private OrderResponse toResponse(ServiceOrder order, AuthUser viewer) {
+        return toResponse(order, staffName(order.getStaffId()), viewer);
+    }
+
+    /**
+     * 电话可见性：客户始终可见自己的联系电话；服务人员在支付成功且服务处于
+     * 已确认/服务中时可看客户电话；客户在同一状态下可看服务人员电话。
+     * 管理员因运营处置可看双方电话，订单完成或取消后用户侧隐藏对方号码。
+     */
+    private OrderResponse toResponse(ServiceOrder order, String staffName, AuthUser viewer) {
+        OrderPayment paid = paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+                .findFirst()
+                .orElse(null);
+        boolean paidSuccess = paid != null;
+        Staff staff = order.getStaffId() == null
+                ? null : staffRepository.findById(order.getStaffId()).orElse(null);
+        String staffPhone = staff == null ? null : staff.getPhone();
+        if (viewer == null) {
+            return OrderResponse.from(order, staffName, staffPhone, paidSuccess,
+                    paid == null ? null : paid.getChannel(), order.getContactPhone());
+        }
+        boolean admin = isAdmin(viewer);
+        boolean customer = order.getUserId().equals(viewer.id());
+        boolean assignedStaff = viewer.role() == UserRole.STAFF && staff != null
+                && staff.getUserId().equals(viewer.id());
+        boolean activeContact = paidSuccess
+                && (order.getStatus() == OrderStatus.CONFIRMED || order.getStatus() == OrderStatus.IN_SERVICE);
+        String contactPhone = admin || customer || (assignedStaff && activeContact)
+                ? order.getContactPhone() : null;
+        String visibleStaffPhone = admin || (customer && activeContact) ? staffPhone : null;
+        return OrderResponse.from(order, staffName, visibleStaffPhone, paidSuccess,
+                paid == null ? null : paid.getChannel(), contactPhone);
     }
 
     private void writeLog(ServiceOrder order, OrderAction action, OrderStatus from, OrderStatus to,

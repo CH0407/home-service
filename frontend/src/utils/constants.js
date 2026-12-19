@@ -64,8 +64,8 @@ export const APPLICATION_STATUS = {
 
 /** 结算状态（T+1 生成明细，出款渠道待接入） */
 export const INCOME_STATUS = {
-  PENDING: { text: '待出款', type: 'warning' },
-  SETTLED: { text: '已出款', type: 'success' },
+  PENDING: { text: '待打款', type: 'warning' },
+  SETTLED: { text: '已登记打款', type: 'success' },
 }
 
 /** 预约单状态（旧页面硬编码：待确认/已确认/已完成/已取消） */
@@ -148,6 +148,15 @@ export const ITEM_CATEGORIES = [
 
 /** 计价单位（旧页面硬编码） */
 export const UNITS = ['次', '小时', '天', '月', '件', '平方米']
+
+/** 标准计价类型 */
+export const PRICING_TYPE = {
+  FIXED: '固定套餐',
+  HOURLY: '按小时',
+  AREA: '按面积',
+  PIECE: '按件',
+  QUOTE: '询价项目',
+}
 
 /** 性别（旧页面 GENDERS，表单下拉仍用中文值） */
 export const GENDERS = ['女', '男']

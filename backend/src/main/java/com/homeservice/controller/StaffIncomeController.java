@@ -1,6 +1,7 @@
 package com.homeservice.controller;
 
 import com.homeservice.common.ApiResponse;
+import com.homeservice.dto.request.StaffIncomePayoutRequest;
 import com.homeservice.common.PageResult;
 import com.homeservice.dto.response.StaffIncomeResponse;
 import com.homeservice.dto.response.StaffIncomeSummary;
@@ -14,6 +15,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -53,5 +58,13 @@ public class StaffIncomeController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
         return ApiResponse.ok(incomeService.list(staffId, status, page, pageSize));
+    }
+
+    @PostMapping("/admin/staff-incomes/{id}/payout")
+    @PreAuthorize("hasAuthority('order:view_all')")
+    public ApiResponse<StaffIncomeResponse> payout(@AuthenticationPrincipal AuthUser user,
+                                                   @PathVariable Long id,
+                                                   @Valid @RequestBody StaffIncomePayoutRequest request) {
+        return ApiResponse.ok(incomeService.markPaid(user, id, request));
     }
 }

@@ -55,4 +55,10 @@ public class StaffIncomeRecord extends BaseEntity {
 
     @Column(name = "settled_at")
     private LocalDateTime settledAt;
+
+    @Column(name = "payout_method", length = 30)
+    private String payoutMethod;
+
+    @Column(name = "payout_reference", length = 100)
+    private String payoutReference;
 }

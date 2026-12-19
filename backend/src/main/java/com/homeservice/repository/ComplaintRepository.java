@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
 import java.util.List;
+import java.time.LocalDateTime;
 
 /** 投诉工单仓储。 */
 public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
@@ -22,4 +23,10 @@ public interface ComplaintRepository extends JpaRepository<Complaint, Long> {
     Page<Complaint> findByStatusOrderByCreatedAtDesc(ComplaintStatus status, Pageable pageable);
 
     List<Complaint> findByOrderIdOrderByCreatedAtDesc(Long orderId);
+
+    List<Complaint> findByStatusAndFirstRespondedAtIsNullAndReminderSentAtIsNullAndResponseDueAtBetween(
+            ComplaintStatus status, LocalDateTime from, LocalDateTime to);
+
+    List<Complaint> findByStatusAndFirstRespondedAtIsNullAndEscalatedAtIsNullAndResponseDueAtBefore(
+            ComplaintStatus status, LocalDateTime deadline);
 }

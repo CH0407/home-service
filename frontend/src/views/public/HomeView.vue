@@ -28,10 +28,10 @@ const totals = ref({ items: 0, staff: 0 })
 const loading = ref(false)
 
 const guarantees = [
-  { title: '实名认证', desc: '服务人员入驻审核通过后才公开', tone: 'ico-blue', icon: CircleCheck },
-  { title: '价格透明', desc: '单价与计价单位下单前可见', tone: 'ico-teal', icon: Wallet },
-  { title: '准时上门', desc: '预约时段内到达，改约需提前确认', tone: 'ico-amber', icon: Clock },
-  { title: '售后无忧', desc: '服务完成后可评价与投诉', tone: 'ico-green', icon: ChatDotRound },
+  { title: '资料人工审核', desc: '姓名、证件与资质材料由平台审核', tone: 'ico-blue', icon: CircleCheck },
+  { title: '价格与时长透明', desc: '计价类型、数量与预计服务时长下单前可见', tone: 'ico-teal', icon: Wallet },
+  { title: '平台担保交易', desc: '接单后支付，未支付不能开始服务', tone: 'ico-amber', icon: Clock },
+  { title: '7 天售后保障', desc: '售后工单 24 小时内首次响应', tone: 'ico-green', icon: ChatDotRound },
 ]
 
 const steps = [
@@ -155,7 +155,7 @@ onMounted(load)
               <el-icon :size="16"><CircleCheck /></el-icon>
             </span>
             <div>
-              <strong>实名认证人员</strong>
+              <strong>资料审核人员</strong>
               <small>入驻审核通过后才公开</small>
             </div>
           </div>
@@ -250,7 +250,7 @@ onMounted(load)
         <div>
           <p class="eyebrow">专业团队</p>
           <h2>服务团队</h2>
-          <p class="sec-sub">实名认证、持证上岗，评分与接单数据公开透明</p>
+          <p class="sec-sub">姓名与证件资料由平台人工审核，资质材料按服务类别核验</p>
         </div>
         <el-button class="btn-sm" @click="router.push('/staffs')">
           全部人员<el-icon class="el-icon--right"><ArrowRight /></el-icon>
@@ -315,7 +315,7 @@ onMounted(load)
       <div>
         <p class="cta-eyebrow">现在预约</p>
         <h2>现在预约，最快当天上门</h2>
-        <p class="cta-sub">服务时间 08:00 - 21:00 · 客服热线 400-800-1234</p>
+        <p class="cta-sub">在线提交客服工单 · 24 小时内首次响应 · 7 天售后保障</p>
       </div>
       <div class="cta-actions">
         <el-button class="cta-btn-primary" @click="router.push('/orders/new')">立即下单</el-button>

@@ -56,7 +56,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register", "/api/auth/login",
                                 "/api/v1/auth/register", "/api/v1/auth/login",
-                                "/api/v1/auth/accounts", "/api/v1/auth/tokens").permitAll()
+                                "/api/v1/auth/accounts", "/api/v1/auth/tokens",
+                                "/api/v1/auth/phone-codes").permitAll()
                         // 支付渠道服务端回调：必须验签 + 幂等（EX-04）
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/callback").permitAll()
                         // 公开浏览：分类、上架项目、已公开人员

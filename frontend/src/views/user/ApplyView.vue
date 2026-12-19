@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { submitApplication } from '@/api/applications'
+import { uploadImage } from '@/api/upload'
 import { GENDERS, SERVICE_TYPES } from '@/utils/constants'
 
 /** 入驻申请：对应旧版 staff-application/form.html */
@@ -20,6 +21,8 @@ const form = reactive({
   yearsOfExperience: null,
   qualifications: '',
   intro: '',
+  credentialFiles: [],
+  credentialExpireAt: null,
 })
 
 const rules = {
@@ -34,6 +37,27 @@ const rules = {
   ],
   serviceType: [{ required: true, message: '请选择服务类型', trigger: 'change' }],
   qualifications: [{ required: true, message: '请填写资质说明', trigger: 'blur' }],
+  credentialFiles: [{
+    validator: (_rule, value, callback) => {
+      if (!Array.isArray(value) || value.length === 0) callback(new Error('请上传身份证件或资质证明材料'))
+      else callback()
+    },
+    trigger: 'change',
+  }],
+}
+
+async function uploadCredential(options) {
+  try {
+    const result = await uploadImage(options.file)
+    form.credentialFiles = [...form.credentialFiles, result.url].slice(0, 3)
+    options.onSuccess?.(result)
+  } catch (error) {
+    options.onError?.(error)
+  }
+}
+
+function removeCredential(url) {
+  form.credentialFiles = form.credentialFiles.filter((item) => item !== url)
 }
 
 async function submit() {
@@ -51,6 +75,8 @@ async function submit() {
       yearsOfExperience: form.yearsOfExperience || null,
       qualifications: form.qualifications.trim(),
       intro: form.intro.trim(),
+      credentialFiles: JSON.stringify(form.credentialFiles),
+      credentialExpireAt: form.credentialExpireAt || null,
     })
     ElMessage.success('申请已提交，请等待管理员审核')
     router.push('/my-application')
@@ -71,7 +97,7 @@ async function submit() {
         type="info"
         :closable="false"
         show-icon
-        title="提交前请确保证件信息真实有效，管理员审核通过后才会对游客公开。"
+        title="当前采用管理员人工审核，不会调用第三方联网实名核验；身份证号仅脱敏展示。"
         class="tip"
       />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" class="form">
@@ -100,6 +126,26 @@ async function submit() {
         <el-form-item label="资质说明" prop="qualifications">
           <el-input v-model="form.qualifications" type="textarea" :rows="3" maxlength="500" show-word-limit />
         </el-form-item>
+        <el-form-item label="证件材料" prop="credentialFiles">
+          <div class="proofs">
+            <div v-for="url in form.credentialFiles" :key="url" class="proof">
+              <img :src="url" alt="证件或资质材料" />
+              <el-button link type="danger" @click="removeCredential(url)">移除</el-button>
+            </div>
+            <el-upload
+              v-if="form.credentialFiles.length < 3"
+              :http-request="uploadCredential"
+              :show-file-list="false"
+              accept="image/jpeg,image/png,image/webp"
+            >
+              <el-button>上传材料（最多 3 张）</el-button>
+            </el-upload>
+          </div>
+        </el-form-item>
+        <el-form-item label="资质有效期">
+          <el-date-picker v-model="form.credentialExpireAt" type="date" value-format="YYYY-MM-DD"
+                          placeholder="无固定有效期可不填" />
+        </el-form-item>
         <el-form-item label="自我介绍">
           <el-input v-model="form.intro" type="textarea" :rows="3" maxlength="500" show-word-limit />
         </el-form-item>
@@ -125,4 +171,8 @@ async function submit() {
 .form {
   max-width: 660px;
 }
+
+.proofs { display: flex; flex-wrap: wrap; gap: 10px; }
+.proof { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.proof img { width: 88px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #e5e7eb; }
 </style>

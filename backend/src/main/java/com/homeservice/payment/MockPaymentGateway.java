@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /** 本地联调用的模拟支付网关：创建即成功，交易号带 MOCK- 前缀便于区分。 */
 @Component
-@Profile("!standalone")
+@Profile({"dev", "test"})
 public class MockPaymentGateway implements PaymentGateway {
 
     private static final String TRADE_NO_PREFIX = "MOCK-";

@@ -8,10 +8,13 @@ import { handleComplaint, listAdminComplaints } from '@/api/complaints'
 import { COMPENSATION_TYPE, COMPLAINT_STATUS, COMPLAINT_TYPE } from '@/utils/constants'
 import { fenToYuan, formatDateTime, yuanToFen } from '@/utils'
 
-/** 投诉工单：客服核实后填写解决方案，并记录线上现金红包 / 优惠券补偿金额。 */
+/** 投诉工单：24 小时首次响应；处理工具为退款、免费返工或平台优惠券。 */
 const { rows, total, loading, query, load, search, reset, changePage } = useList(listAdminComplaints, {
   status: '',
 })
+const compensationOptions = Object.fromEntries(
+  Object.entries(COMPENSATION_TYPE).filter(([code]) => code !== 'RED_PACKET'),
+)
 
 const visible = ref(false)
 const target = ref(null)
@@ -74,7 +77,7 @@ onMounted(load)
   <div>
     <PageHeader
       title="投诉工单"
-      description="已完成订单售后统一走投诉：填写解决方案并记录补偿方式（线上现金红包 / 优惠券）"
+      description="工单首次响应 SLA 24 小时；首版处理工具为退款、免费返工或平台优惠券"
     />
 
     <el-card shadow="never">
@@ -116,6 +119,15 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="提交时间" width="170">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+        </el-table-column>
+        <el-table-column label="首次响应 SLA" width="210">
+          <template #default="{ row }">
+            <span v-if="row.firstRespondedAt">{{ formatDateTime(row.firstRespondedAt) }}</span>
+            <el-tag v-else-if="row.responseOverdue" type="danger" size="small">
+              已超时（截止 {{ formatDateTime(row.responseDueAt) }}）
+            </el-tag>
+            <span v-else>截止 {{ formatDateTime(row.responseDueAt) }}</span>
+          </template>
         </el-table-column>
         <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
@@ -169,7 +181,7 @@ onMounted(load)
         <el-form-item label="补偿方式">
           <el-select v-model="form.compensationType" style="width: 100%">
             <el-option
-              v-for="(label, code) in COMPENSATION_TYPE"
+              v-for="(label, code) in compensationOptions"
               :key="code"
               :label="label"
               :value="code"

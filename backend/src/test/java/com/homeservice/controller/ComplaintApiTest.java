@@ -111,6 +111,34 @@ class ComplaintApiTest {
     }
 
     @Test
+    @DisplayName("投诉：已支付且服务中的订单可以立即提交异常工单")
+    void create_inServicePaidOrder_shouldBeAcceptedWithSla() throws Exception {
+        Long orderId = createOrder();
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{id}/payments", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channel\":\"MOCK\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/complaints", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(complaintBody("SERVICE_ATTITUDE", "服务中发生问题", null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.responseDueAt").exists())
+                .andExpect(jsonPath("$.data.firstRespondedAt").doesNotExist());
+    }
+
+    @Test
     @DisplayName("投诉：同一订单存在未结投诉时重复提交返回 80002")
     void create_duplicateOpenComplaint_shouldReturn80002() throws Exception {
         Long orderId = completedOrder();
@@ -267,6 +295,11 @@ class ComplaintApiTest {
         Long orderId = createOrder();
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
                         .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{id}/payments", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channel\":\"MOCK\"}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
                         .header(AUTH, bearer(data.tokenStaff1()))

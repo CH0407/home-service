@@ -21,6 +21,10 @@ public record RegisterRequest(
 
         @NotBlank(message = "昵称不能为空")
         @Size(min = 2, max = 20, message = "昵称长度需在 2-20 个字符之间")
-        String nickname
+        String nickname,
+
+        @NotBlank(message = "手机号验证码不能为空")
+        @Pattern(regexp = "^\\d{6}$", message = "手机号验证码必须为 6 位数字")
+        String verificationCode
 ) {
 }

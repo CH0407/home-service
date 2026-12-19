@@ -9,11 +9,18 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
+import java.util.Optional;
 
 /** 服务人员收入仓储。 */
 public interface StaffIncomeRecordRepository extends JpaRepository<StaffIncomeRecord, Long> {
 
     boolean existsByOrderId(Long orderId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from StaffIncomeRecord r where r.id = :id")
+    Optional<StaffIncomeRecord> findByIdForUpdate(@Param("id") Long id);
 
     @Query("""
             select r from StaffIncomeRecord r

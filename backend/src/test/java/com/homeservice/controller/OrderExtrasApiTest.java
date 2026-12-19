@@ -140,9 +140,9 @@ class OrderExtrasApiTest {
         MvcResult result = mockMvc.perform(post("/api/v1/orders/{id}/payments", orderId)
                         .header(AUTH, bearer(data.tokenCustomer1()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"channel\":\"WECHAT\"}"))
+                        .content("{\"channel\":\"MOCK\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.status").value("SUCCESS"))
                 .andReturn();
         String paymentNo = com.jayway.jsonpath.JsonPath.read(
                 result.getResponse().getContentAsString(), "$.data.paymentNo");
@@ -170,6 +170,7 @@ class OrderExtrasApiTest {
     @DisplayName("评价：已完成订单可评一次，重复评价返回 140001")
     void evaluation_completedOrder_shouldCreateOnce() throws Exception {
         Long orderId = confirmedOrder();
+        payMock(orderId);
         mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
                         .header(AUTH, bearer(data.tokenStaff1()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -220,6 +221,27 @@ class OrderExtrasApiTest {
                         .header(AUTH, bearer(data.tokenStaff1())))
                 .andExpect(status().isOk());
         return orderId;
+    }
+
+    private void payMock(Long orderId) throws Exception {
+        mockMvc.perform(post("/api/v1/orders/{id}/payments", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channel\":\"MOCK\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("支付：未配置真实渠道时明确拒绝，不生成虚假待支付单")
+    void payment_unconfiguredChannel_shouldReturn150005() throws Exception {
+        Long orderId = confirmedOrder();
+
+        mockMvc.perform(post("/api/v1/orders/{id}/payments", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channel\":\"WECHAT\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(150005));
     }
 
     private Long createOrder(String token, Long staffId) throws Exception {

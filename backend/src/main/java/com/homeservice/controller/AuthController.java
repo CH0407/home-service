@@ -3,6 +3,8 @@ package com.homeservice.controller;
 import com.homeservice.common.ApiResponse;
 import com.homeservice.dto.request.LoginRequest;
 import com.homeservice.dto.request.RegisterRequest;
+import com.homeservice.dto.request.PhoneCodeRequest;
+import com.homeservice.dto.response.PhoneCodeResponse;
 import com.homeservice.dto.response.LoginResponse;
 import com.homeservice.dto.response.RegisterResponse;
 import com.homeservice.dto.response.UserMeResponse;
@@ -32,6 +34,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.homeservice.service.PhoneVerificationService phoneVerificationService;
+
+    @PostMapping("/v1/auth/phone-codes")
+    public ApiResponse<PhoneCodeResponse> sendPhoneCode(@Valid @RequestBody PhoneCodeRequest request) {
+        return ApiResponse.ok(phoneVerificationService.send(request));
+    }
 
     @PostMapping({"/auth/register", "/v1/auth/register", "/v1/auth/accounts"})
     public ApiResponse<RegisterResponse> register(@Valid @RequestBody RegisterRequest request) {

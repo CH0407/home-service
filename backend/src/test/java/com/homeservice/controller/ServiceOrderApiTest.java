@@ -216,6 +216,7 @@ class ServiceOrderApiTest {
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
                         .header(AUTH, bearer(data.tokenStaff1())))
                 .andExpect(status().isOk());
+        payMock(orderId);
 
         mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
                         .header(AUTH, bearer(data.tokenStaff1()))
@@ -226,6 +227,48 @@ class ServiceOrderApiTest {
     }
 
     @Test
+    @DisplayName("开始服务：订单未支付时返回 80002，不能先服务后付款")
+    void start_unpaid_shouldReturn80002() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002))
+                .andExpect(jsonPath("$.message").value("订单尚未支付，不能开始或完成服务"));
+    }
+
+    @Test
+    @DisplayName("联系电话：接单并支付后向订单双方开放，完成后隐藏对方号码")
+    void contactPhone_shouldOnlyBeVisibleDuringPaidActiveOrder() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.contactPhone").doesNotExist());
+
+        payMock(orderId);
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.contactPhone").value("13800000000"));
+        mockMvc.perform(get("/api/v1/orders/{id}", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.staffPhone").value(data.staff1().getPhone()));
+    }
+
+    @Test
     @DisplayName("开始服务：服务人员上传现场照片后进入服务中，且不可再取消")
     void start_withPhotos_shouldEnterInService() throws Exception {
         Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
@@ -233,6 +276,7 @@ class ServiceOrderApiTest {
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
                         .header(AUTH, bearer(data.tokenStaff1())))
                 .andExpect(status().isOk());
+        payMock(orderId);
 
         mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
                         .header(AUTH, bearer(data.tokenStaff1()))
@@ -275,6 +319,7 @@ class ServiceOrderApiTest {
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
                         .header(AUTH, bearer(data.tokenStaff1())))
                 .andExpect(status().isOk());
+        payMock(orderId);
 
         mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
                         .header(AUTH, bearer(data.tokenCustomer1())))
@@ -290,6 +335,7 @@ class ServiceOrderApiTest {
         mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
                         .header(AUTH, bearer(data.tokenStaff1())))
                 .andExpect(status().isOk());
+        payMock(orderId);
         mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
                         .header(AUTH, bearer(data.tokenStaff1()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -539,6 +585,45 @@ class ServiceOrderApiTest {
     }
 
     @Test
+    @DisplayName("支付超时：接单后 30 分钟未支付自动取消并释放人员")
+    void cancelExpiredUnpaidOrders_shouldCancelUnpaid() throws Exception {
+        Long unpaid = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", unpaid)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        jdbcTemplate.update("update service_order set accepted_at = ? where id = ?",
+                LocalDateTime.now().minusMinutes(31), unpaid);
+        entityManager.flush();
+        entityManager.clear();
+
+        int cancelled = orderService.cancelExpiredUnpaidOrders();
+
+        assertThat(cancelled).isGreaterThanOrEqualTo(1);
+        ServiceOrder order = orderRepository.findById(unpaid).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(order.getCancelReason()).contains("未支付");
+    }
+
+    @Test
+    @DisplayName("接单邀请：服务人员超过 30 分钟未确认时邀请失效")
+    void expireWorkerOffers_shouldExpirePendingInvitation() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        jdbcTemplate.update("update service_order set offer_expires_at = ? where id = ?",
+                LocalDateTime.now().minusMinutes(1), orderId);
+        entityManager.flush();
+        entityManager.clear();
+
+        int expired = orderService.expireWorkerOffers();
+
+        assertThat(expired).isGreaterThanOrEqualTo(1);
+        ServiceOrder order = orderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
+        assertThat(order.getCancelReason()).contains("邀请已失效");
+    }
+
+    @Test
     @DisplayName("确认接单：人员已有已确认订单时，另一时段订单仍可确认")
     void confirm_secondOrderInAnotherSlot_shouldSucceed() throws Exception {
         LocalDateTime firstSlot = futureSlot();
@@ -570,6 +655,15 @@ class ServiceOrderApiTest {
         item.setStatus(ServiceItemStatus.ON_SALE);
         item.setSalesCount(0);
         return itemRepository.save(item).getId();
+    }
+
+    private void payMock(Long orderId) throws Exception {
+        mockMvc.perform(post("/api/v1/orders/{id}/payments", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"channel\":\"MOCK\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("SUCCESS"));
     }
 
     private LocalDateTime futureSlot() {

@@ -5,11 +5,16 @@ import com.homeservice.common.PageResult;
 import com.homeservice.common.PageSupport;
 import com.homeservice.dto.response.StaffIncomeResponse;
 import com.homeservice.dto.response.StaffIncomeSummary;
+import com.homeservice.dto.request.StaffIncomePayoutRequest;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffIncomeRecord;
 import com.homeservice.entity.enums.IncomeStatus;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.ComplaintStatus;
+import com.homeservice.entity.enums.PaymentStatus;
+import com.homeservice.repository.ComplaintRepository;
+import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffIncomeRecordRepository;
 import com.homeservice.repository.StaffRepository;
@@ -29,6 +34,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 服务人员收入与 T+1 结算。
@@ -47,26 +53,36 @@ public class StaffIncomeService {
     private final ServiceOrderRepository orderRepository;
     private final StaffRepository staffRepository;
     private final PlatformConfigService configService;
+    private final OrderPaymentRepository paymentRepository;
+    private final ComplaintRepository complaintRepository;
+    private final AuditLogService auditLogService;
 
-    /**
-     * 结算指定“完成日期”的已完成订单：抽成按当前配置快照，结算日 = 完成日 + 1 天。
-     *
-     * @return 本次新增的结算明细条数
-     */
+    private static final Set<ComplaintStatus> OPEN_COMPLAINT_STATUSES =
+            Set.of(ComplaintStatus.PENDING, ComplaintStatus.PROCESSING);
+
+    /** 只结算支付成功、7 天售后冻结期已满且无未结投诉的订单。 */
     @Transactional(rollbackFor = Exception.class)
-    public int settleCompletedOrders(LocalDate completionDate) {
-        LocalDate businessDate = completionDate == null ? LocalDate.now().minusDays(1) : completionDate;
-        LocalDateTime from = businessDate.atStartOfDay();
-        LocalDateTime to = from.plusDays(1);
+    public int settleEligibleOrders(LocalDate settlementDate) {
+        LocalDate businessDate = settlementDate == null ? LocalDate.now() : settlementDate;
+        LocalDateTime eligibleBefore = LocalDateTime.now().minusDays(configService.settlementHoldDays());
         List<ServiceOrder> orders = orderRepository
-                .findByStatusAndCompletedAtGreaterThanEqualAndCompletedAtBefore(OrderStatus.COMPLETED, from, to);
+                .findByStatusAndCompletedAtBeforeOrderByCompletedAtAscIdAsc(
+                        OrderStatus.COMPLETED, eligibleBefore);
         BigDecimal rate = configService.commissionRate();
         int created = 0;
         for (ServiceOrder order : orders) {
             if (order.getStaffId() == null || incomeRepository.existsByOrderId(order.getId())) {
                 continue;
             }
-            long gross = order.getTotalAmountFen() == null ? 0L : order.getTotalAmountFen();
+            if (complaintRepository.existsByOrderIdAndStatusIn(order.getId(), OPEN_COMPLAINT_STATUSES)) {
+                continue;
+            }
+            long paid = paidFen(order.getId());
+            long refunded = order.getRefundedFen() == null ? 0L : order.getRefundedFen();
+            long gross = Math.max(0L, paid - refunded);
+            if (gross == 0L) {
+                continue;
+            }
             long commission = BigDecimal.valueOf(gross)
                     .multiply(rate)
                     .setScale(0, RoundingMode.HALF_UP)
@@ -81,15 +97,23 @@ public class StaffIncomeService {
             record.setCommissionRate(rate);
             record.setCommissionFen(commission);
             record.setNetAmountFen(gross - commission);
-            record.setSettleDate(businessDate.plusDays(1));
+            record.setSettleDate(businessDate);
             record.setStatus(IncomeStatus.PENDING);
             incomeRepository.save(record);
             created++;
         }
         if (created > 0) {
-            log.info("[StaffIncome] {} 完成订单结算：新增 {} 条，抽成比例 {}", businessDate, created, rate);
+            log.info("[StaffIncome] {} 冻结期满结算：新增 {} 条，抽成比例 {}，冻结天数 {}",
+                    businessDate, created, rate, configService.settlementHoldDays());
         }
         return created;
+    }
+
+    private long paidFen(Long orderId) {
+        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+                .filter(payment -> payment.getStatus() == PaymentStatus.SUCCESS)
+                .mapToLong(payment -> payment.getAmountFen() == null ? 0L : payment.getAmountFen())
+                .sum();
     }
 
     public PageResult<StaffIncomeResponse> list(Long staffId, IncomeStatus status, Integer page, Integer pageSize) {
@@ -102,6 +126,28 @@ public class StaffIncomeService {
         Staff staff = staffRepository.findByUserId(operator.id())
                 .orElseThrow(() -> new BizException(70001, "服务人员档案不存在", HttpStatus.NOT_FOUND));
         return list(staff.getId(), null, page, pageSize);
+    }
+
+    /** 管理员登记线下打款；只有已过冻结期且待打款的记录可以操作。 */
+    @Transactional(rollbackFor = Exception.class)
+    public StaffIncomeResponse markPaid(AuthUser operator, Long id, StaffIncomePayoutRequest request) {
+        StaffIncomeRecord record = incomeRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new BizException(40400, "收入记录不存在", HttpStatus.NOT_FOUND));
+        if (record.getStatus() != IncomeStatus.PENDING) {
+            throw new BizException(170001, "当前收入状态不允许登记打款", HttpStatus.CONFLICT);
+        }
+        if (record.getSettleDate().isAfter(LocalDate.now())) {
+            throw new BizException(170002, "收入仍在售后冻结期，不能登记打款", HttpStatus.CONFLICT);
+        }
+        record.setStatus(IncomeStatus.SETTLED);
+        record.setSettledAt(LocalDateTime.now());
+        record.setPayoutMethod(request.payoutMethod().trim());
+        record.setPayoutReference(request.payoutReference().trim());
+        StaffIncomeRecord saved = incomeRepository.save(record);
+        auditLogService.record(operator, "SETTLEMENT", "PAYOUT", "STAFF_INCOME", saved.getId(),
+                "线下打款 " + saved.getNetAmountFen() + " 分，方式：" + saved.getPayoutMethod()
+                        + "，流水：" + saved.getPayoutReference());
+        return StaffIncomeResponse.from(saved);
     }
 
     /** 管理端汇总：按人员 / 结算日 / 状态统计订单金额、平台抽成、人员净收入与条数。 */

@@ -7,7 +7,7 @@ import { listMyIncomes } from '@/api/income'
 import { INCOME_STATUS } from '@/utils/constants'
 import { fenToYuan } from '@/utils'
 
-/** 我的收入：订单完成次日（T+1）生成结算明细，平台抽成后为净收入。 */
+/** 我的收入：完成并经过 7 天售后冻结后生成待打款明细。 */
 const { rows, total, loading, query, load, changePage } = useList(listMyIncomes, {})
 
 const pageNetTotal = computed(
@@ -19,7 +19,7 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHeader title="我的收入" description="订单完成后的次日生成结算明细；本页展示每单的订单金额、平台抽成与净收入，出款渠道接入后状态会变为「已出款」" />
+    <PageHeader title="我的收入" description="支付成功且完成 7 天售后冻结后生成可结算明细；平台抽成 5%，首版由管理员登记线下打款" />
 
     <el-card shadow="never" class="card">
       <div class="total">

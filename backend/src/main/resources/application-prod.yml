@@ -1,0 +1,17 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+
+app:
+  providers:
+    payment-mode: ${PAYMENT_PROVIDER_MODE:disabled}
+    sms-mode: ${SMS_PROVIDER_MODE:disabled}
+    identity-mode: ${IDENTITY_PROVIDER_MODE:manual}

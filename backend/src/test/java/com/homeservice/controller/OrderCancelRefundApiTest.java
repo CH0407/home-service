@@ -153,7 +153,8 @@ class OrderCancelRefundApiTest {
     @Test
     @DisplayName("取消：取消费单笔封顶 50 元")
     void cancel_feeShouldBeCapped() throws Exception {
-        Long orderId = paidConfirmedOrder(slotAfterHours(5), 6);
+        data.onSale().setPriceFen(12000);
+        Long orderId = paidConfirmedOrder(slotAfterHours(5), 5);
 
         mockMvc.perform(post("/api/v1/orders/{id}/cancellations", orderId)
                         .header(AUTH, bearer(data.tokenCustomer1()))

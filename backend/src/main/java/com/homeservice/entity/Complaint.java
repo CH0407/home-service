@@ -63,6 +63,22 @@ public class Complaint extends BaseEntity {
     @Column(name = "handler_id")
     private Long handlerId;
 
+    /** 当前负责客服；首次处理时认领，便于超时提醒和升级。 */
+    @Column(name = "assignee_id")
+    private Long assigneeId;
+
+    @Column(name = "response_due_at")
+    private LocalDateTime responseDueAt;
+
+    @Column(name = "first_responded_at")
+    private LocalDateTime firstRespondedAt;
+
+    @Column(name = "reminder_sent_at")
+    private LocalDateTime reminderSentAt;
+
+    @Column(name = "escalated_at")
+    private LocalDateTime escalatedAt;
+
     @Column(name = "handled_at")
     private LocalDateTime handledAt;
 }

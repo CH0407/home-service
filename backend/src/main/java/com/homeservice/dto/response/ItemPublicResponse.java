@@ -3,6 +3,7 @@ package com.homeservice.dto.response;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.enums.ScoreLevel;
 import com.homeservice.entity.enums.ServiceItemStatus;
+import com.homeservice.entity.enums.PricingType;
 
 /**
  * 公开服务项目响应：只暴露展示字段，不包含审核与归属信息。
@@ -17,6 +18,11 @@ public record ItemPublicResponse(
         String summary,
         Integer priceFen,
         String unit,
+        PricingType pricingType,
+        Integer minQuantity,
+        Integer maxQuantity,
+        Integer areaPerHour,
+        Integer extraDurationMinutes,
         Integer durationMinutes,
         String description,
         String coverUrl,
@@ -27,7 +33,9 @@ public record ItemPublicResponse(
 
     public static ItemPublicResponse from(ServiceItem item, String categoryName, ScoreLevel staffLevel) {
         return new ItemPublicResponse(item.getId(), item.getCategoryId(), categoryName, item.getName(),
-                item.getSummary(), item.getPriceFen(), item.getUnit(), item.getDurationMinutes(),
+                item.getSummary(), item.getPriceFen(), item.getUnit(), item.getPricingType(),
+                item.getMinQuantity(), item.getMaxQuantity(), item.getAreaPerHour(),
+                item.getExtraDurationMinutes(), item.getDurationMinutes(),
                 item.getDescription(), item.getCoverUrl(), item.getStatus(), item.getSalesCount(), staffLevel);
     }
 }

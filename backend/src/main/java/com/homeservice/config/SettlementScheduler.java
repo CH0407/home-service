@@ -23,8 +23,8 @@ public class SettlementScheduler {
     @Scheduled(cron = "0 0 2 * * ?")
     public void settleDaily() {
         try {
-            int created = incomeService.settleCompletedOrders(LocalDate.now().minusDays(1));
-            log.info("[SettlementScheduler] T+1 结算完成，新增明细 {} 条", created);
+            int created = incomeService.settleEligibleOrders(LocalDate.now());
+            log.info("[SettlementScheduler] 冻结期满结算完成，新增明细 {} 条", created);
         } catch (RuntimeException ex) {
             log.error("[SettlementScheduler] T+1 结算失败：{}", ex.getMessage(), ex);
         }

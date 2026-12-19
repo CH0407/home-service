@@ -47,7 +47,7 @@ const staff = ref(null)
 const loading = ref(true)
 const notFound = ref(false)
 
-const guarantees = ['实名认证', '审核通过', '评分公开']
+const guarantees = ['资料人工审核', '平台审核通过', '评分公开']
 
 const statusText = computed(() => STAFF_STATUS[staff.value?.status]?.text || '未知')
 const statusTone = computed(() => STAFF_STATUS_TONES[staff.value?.status] || 'slate')

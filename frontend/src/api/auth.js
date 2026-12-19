@@ -16,6 +16,11 @@ export function register(payload) {
     return request.post('/v1/auth/accounts', payload)
 }
 
+/** 获取手机号验证码；dev/test 会返回明确标识的测试验证码。 */
+export function sendPhoneCode(payload) {
+    return request.post('/v1/auth/phone-codes', payload)
+}
+
 export function fetchMe() {
     return request.get('/v1/users/me')
 }

@@ -65,6 +65,8 @@ class AuthServiceTest {
 
     @Mock
     private TokenBlacklist tokenBlacklist;
+    @Mock
+    private PhoneVerificationService phoneVerificationService;
 
     @Spy
     private PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
@@ -88,7 +90,7 @@ class AuthServiceTest {
         });
 
         RegisterResponse response = authService.register(
-                new RegisterRequest(PHONE, null, RAW_PASSWORD, NICKNAME));
+                new RegisterRequest(PHONE, null, RAW_PASSWORD, NICKNAME, "123456"));
 
         assertThat(response.id()).isEqualTo(1L);
         assertThat(response.phone()).isEqualTo(PHONE);
@@ -109,7 +111,7 @@ class AuthServiceTest {
         when(userRepository.existsByPhone(PHONE)).thenReturn(true);
 
         BizException ex = catchThrowableOfType(BizException.class,
-                () -> authService.register(new RegisterRequest(PHONE, null, RAW_PASSWORD, NICKNAME)));
+                () -> authService.register(new RegisterRequest(PHONE, null, RAW_PASSWORD, NICKNAME, "123456")));
 
         assertThat(ex.getCode()).isEqualTo(40002);
     }
@@ -117,17 +119,17 @@ class AuthServiceTest {
     @Test
     @DisplayName("注册参数：手机号 11 位、昵称 2-20、密码 8 位且含字母数字")
     void registerRequest_shouldEnforceValidationRules() {
-        assertThat(violations(new RegisterRequest("1380000123", null, RAW_PASSWORD, NICKNAME)))
+        assertThat(violations(new RegisterRequest("1380000123", null, RAW_PASSWORD, NICKNAME, "123456")))
                 .anyMatch(message -> message.contains("手机号格式"));
-        assertThat(violations(new RegisterRequest(PHONE, null, RAW_PASSWORD, "小")))
+        assertThat(violations(new RegisterRequest(PHONE, null, RAW_PASSWORD, "小", "123456")))
                 .anyMatch(message -> message.contains("昵称长度"));
-        assertThat(violations(new RegisterRequest(PHONE, null, "abcdefgh", NICKNAME)))
+        assertThat(violations(new RegisterRequest(PHONE, null, "abcdefgh", NICKNAME, "123456")))
                 .anyMatch(message -> message.contains("字母和数字"));
-        assertThat(violations(new RegisterRequest(PHONE, null, "12345678", NICKNAME)))
+        assertThat(violations(new RegisterRequest(PHONE, null, "12345678", NICKNAME, "123456")))
                 .anyMatch(message -> message.contains("字母和数字"));
-        assertThat(violations(new RegisterRequest(PHONE, null, "abc1234", NICKNAME)))
+        assertThat(violations(new RegisterRequest(PHONE, null, "abc1234", NICKNAME, "123456")))
                 .anyMatch(message -> message.contains("8-64"));
-        assertThat(violations(new RegisterRequest(PHONE, null, RAW_PASSWORD, NICKNAME))).isEmpty();
+        assertThat(violations(new RegisterRequest(PHONE, null, RAW_PASSWORD, NICKNAME, "123456"))).isEmpty();
     }
 
     @Test

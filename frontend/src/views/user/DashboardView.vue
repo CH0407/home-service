@@ -35,7 +35,7 @@ import { listAppointments } from '@/api/appointments'
 import { listAddresses } from '@/api/addresses'
 import { listItems, getMyScore } from '@/api/catalog'
 import { listMyIncomes } from '@/api/income'
-import { ORDER_STATUS, APPOINTMENT_STATUS, PAYMENT_CHANNEL, SCORE_LEVEL } from '@/utils/constants'
+import { ORDER_STATUS, APPOINTMENT_STATUS, SCORE_LEVEL } from '@/utils/constants'
 import { fenToYuan, formatDateTime } from '@/utils'
 
 /** 工作台：按角色呈现客户 / 服务人员各自的待办、日程与快捷入口 */
@@ -224,7 +224,7 @@ async function cancel(row) {
   await cancelOrder(row.id, { reason: '客户取消' })
   ElMessage.success(
     quote?.refundableFen > 0
-      ? `订单已取消，退款 ${fenToYuan(quote.refundableFen)} 将原路退回`
+      ? `订单已取消，测试退款 ${fenToYuan(quote.refundableFen)} 元已记录`
       : '订单已取消',
   )
   loadAll()
@@ -376,7 +376,7 @@ async function rejectStaffOrder(row) {
 
 async function completeByStaff(row) {
   try {
-    await ElMessageBox.confirm('确认本次服务已完成？完成后将按 T+1 生成结算明细', '确认完成', {
+    await ElMessageBox.confirm('确认本次服务已完成？完成后收入进入 7 天售后冻结期', '确认完成', {
       type: 'info',
     })
   } catch {
@@ -514,7 +514,8 @@ onMounted(loadAll)
                 </div>
                 <div class="row-actions">
                   <template v-if="order.status === 'CONFIRMED'">
-                    <el-button size="small" type="primary" @click="openPay(order)">去支付</el-button>
+                    <el-button v-if="!order.paid" size="small" type="primary" @click="openPay(order)">去支付</el-button>
+                    <el-tag v-else type="success" effect="plain" size="small">已支付</el-tag>
                     <el-button size="small" @click="reschedule(order)">改约</el-button>
                   </template>
                   <template v-else-if="order.status === 'PENDING_CONFIRM'">
@@ -733,7 +734,7 @@ onMounted(loadAll)
                   </div>
                   <div class="schedule__actions">
                     <el-button
-                      v-if="order.status === 'CONFIRMED'"
+                      v-if="order.status === 'CONFIRMED' && order.paid"
                       size="small"
                       type="primary"
                       @click="goStartService"
@@ -818,7 +819,7 @@ onMounted(loadAll)
                 <p class="muted small">净收入（元）</p>
                 <p class="income-hero__num">{{ fenToYuan(staff.income.monthNetFen) }}</p>
               </div>
-              <el-tag type="success" effect="light">T+1 结算</el-tag>
+              <el-tag type="success" effect="light">7 天售后冻结</el-tag>
             </div>
             <div class="progress income-progress">
               <i :style="{ width: `${incomeProgress}%` }" />
@@ -908,9 +909,7 @@ onMounted(loadAll)
           <span>{{ fenToYuan(payTarget?.totalAmountFen) }}</span>
         </el-form-item>
         <el-form-item label="支付渠道">
-          <el-select v-model="payChannel" style="width: 100%">
-            <el-option v-for="(v, k) in PAYMENT_CHANNEL" :key="k" :label="v.text" :value="k" />
-          </el-select>
+          <el-tag type="warning" effect="plain">测试支付（MOCK）</el-tag>
         </el-form-item>
       </el-form>
       <template #footer>

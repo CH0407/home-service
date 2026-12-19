@@ -49,6 +49,7 @@ public class StaffScheduleService {
     private final ServiceOrderRepository orderRepository;
     private final ServiceItemRepository itemRepository;
     private final PlatformConfigService configService;
+    private final ServicePricingService pricingService;
 
     // ------------------------------------------------------------------
     // 服务人员本人排班
@@ -72,6 +73,7 @@ public class StaffScheduleService {
         if (!schedule.getStaffId().equals(staff.getId())) {
             throw new BizException(1003, "无权删除他人的排班", HttpStatus.FORBIDDEN);
         }
+        assertNoActiveOrders(schedule);
         scheduleRepository.delete(schedule);
     }
 
@@ -133,7 +135,9 @@ public class StaffScheduleService {
 
     @Transactional(rollbackFor = Exception.class)
     public void deleteForStaff(Long id) {
-        scheduleRepository.delete(findSchedule(id));
+        StaffSchedule schedule = findSchedule(id);
+        assertNoActiveOrders(schedule);
+        scheduleRepository.delete(schedule);
     }
 
     // ------------------------------------------------------------------
@@ -142,7 +146,7 @@ public class StaffScheduleService {
 
     /** 公开查询某人员某天的可约时段；未公开人员按不存在处理。 */
     public List<StaffSlotResponse> slots(Long staffId, LocalDate date) {
-        return slots(staffId, date, null);
+        return slots(staffId, date, null, 1);
     }
 
     /**
@@ -151,6 +155,10 @@ public class StaffScheduleService {
      * @param itemId 可选：传入服务项目时，只返回能完整容纳该项目时长的开始时间
      */
     public List<StaffSlotResponse> slots(Long staffId, LocalDate date, Long itemId) {
+        return slots(staffId, date, itemId, 1);
+    }
+
+    public List<StaffSlotResponse> slots(Long staffId, LocalDate date, Long itemId, Integer quantity) {
         Staff staff = requireStaff(staffId);
         if (Boolean.TRUE.equals(staff.getBlockedFlag())
                 || staff.getStatus() == StaffStatus.PENDING_REVIEW
@@ -166,7 +174,7 @@ public class StaffScheduleService {
             return List.of();
         }
         int step = configService.slotMinutes();
-        int duration = itemDuration(itemId, step);
+        int duration = itemDuration(itemId, step, quantity == null ? 1 : quantity);
         List<LocalDateTime[]> occupied = occupiedIntervals(staffId, day, step);
         List<StaffSlotResponse> slots = new ArrayList<>();
         // 与下单校验口径一致：距现在不足最晚提前量的时段直接标记为不可约
@@ -267,19 +275,39 @@ public class StaffScheduleService {
     }
 
     /** 服务项目时长；未指定项目或未配置时长时按一个时段计。 */
-    private int itemDuration(Long itemId, int step) {
+    private int itemDuration(Long itemId, int step, int quantity) {
         if (itemId == null) {
             return step;
         }
         return itemRepository.findById(itemId)
-                .map(ServiceItem::getDurationMinutes)
-                .filter(minutes -> minutes != null && minutes > 0)
+                .map(item -> pricingService.calculate(item, quantity).durationMinutes())
                 .orElse(step);
     }
 
     private StaffSchedule findSchedule(Long id) {
         return scheduleRepository.findById(id)
                 .orElseThrow(() -> new BizException(40400, "排班不存在", HttpStatus.NOT_FOUND));
+    }
+
+    /** 已有待确认、已确认或服务中订单时，排班不能直接删除。 */
+    private void assertNoActiveOrders(StaffSchedule schedule) {
+        LocalDateTime start = LocalDateTime.of(schedule.getWorkDate(), schedule.getStartTime());
+        LocalDateTime end = LocalDateTime.of(schedule.getWorkDate(), schedule.getEndTime());
+        boolean occupied = orderRepository.findByStaffIdAndStatusInAndServiceStartAtBetween(
+                        schedule.getStaffId(), ACTIVE_STATUSES,
+                        schedule.getWorkDate().atStartOfDay(),
+                        schedule.getWorkDate().plusDays(1).atStartOfDay())
+                .stream()
+                .anyMatch(order -> {
+                    LocalDateTime orderStart = order.getServiceStartAt();
+                    LocalDateTime orderEnd = order.getServiceEndAt() == null
+                            ? orderStart.plusMinutes(configService.slotMinutes()) : order.getServiceEndAt();
+                    return orderStart.isBefore(end) && start.isBefore(orderEnd);
+                });
+        if (occupied) {
+            throw new BizException(80002, "该排班已有在途订单，请先改约、取消或处理人员异常",
+                    HttpStatus.CONFLICT);
+        }
     }
 
     private Staff requireStaff(Long staffId) {

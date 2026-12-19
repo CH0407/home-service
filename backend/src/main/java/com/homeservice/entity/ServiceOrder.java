@@ -73,6 +73,9 @@ public class ServiceOrder extends BaseEntity {
     @Column(name = "accepted_at")
     private LocalDateTime acceptedAt;
 
+    @Column(name = "offer_expires_at")
+    private LocalDateTime offerExpiresAt;
+
     /** 开始服务时间：进入「服务中」时写入。 */
     @Column(name = "started_at")
     private LocalDateTime startedAt;

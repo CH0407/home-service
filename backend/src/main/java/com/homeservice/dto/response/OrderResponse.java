@@ -3,6 +3,7 @@ package com.homeservice.dto.response;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.PaymentChannel;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -18,6 +19,7 @@ public record OrderResponse(
         String itemNameSnapshot,
         Long staffId,
         String staffName,
+        String staffPhone,
         String contactName,
         String contactPhone,
         String addressText,
@@ -36,6 +38,8 @@ public record OrderResponse(
         String cancelReason,
         Integer cancelFeeFen,
         Long refundedFen,
+        boolean paid,
+        PaymentChannel paymentChannel,
         String remark,
         LocalDateTime createdAt
 ) {
@@ -46,13 +50,24 @@ public record OrderResponse(
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     public static OrderResponse from(ServiceOrder order, String staffName) {
+        return from(order, staffName, null, false, null, order.getContactPhone());
+    }
+
+    public static OrderResponse from(ServiceOrder order, String staffName,
+                                     boolean paid, PaymentChannel paymentChannel) {
+        return from(order, staffName, null, paid, paymentChannel, order.getContactPhone());
+    }
+
+    public static OrderResponse from(ServiceOrder order, String staffName, String staffPhone,
+                                     boolean paid, PaymentChannel paymentChannel, String visibleContactPhone) {
         return new OrderResponse(order.getId(), order.getOrderNo(), order.getUserId(), order.getItemId(),
-                order.getItemNameSnapshot(), order.getStaffId(), staffName, order.getContactName(),
-                order.getContactPhone(), order.getAddressText(), order.getUnitPriceFen(), order.getQuantity(),
+                order.getItemNameSnapshot(), order.getStaffId(), staffName, staffPhone, order.getContactName(),
+                visibleContactPhone, order.getAddressText(), order.getUnitPriceFen(), order.getQuantity(),
                 order.getTotalAmountFen(), order.getStatus(), order.getServiceStartAt(), order.getServiceEndAt(),
                 order.getAcceptedAt(), order.getStartedAt(), readPhotos(order.getServicePhotos()),
                 order.getCompletedAt(), order.getCancelledAt(), order.getCancelledBy(), order.getCancelReason(),
-                order.getCancelFeeFen(), order.getRefundedFen(), order.getRemark(), order.getCreatedAt());
+                order.getCancelFeeFen(), order.getRefundedFen(), paid, paymentChannel,
+                order.getRemark(), order.getCreatedAt());
     }
 
     private static List<String> readPhotos(String json) {

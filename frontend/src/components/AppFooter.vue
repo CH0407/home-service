@@ -7,9 +7,7 @@ import BackendStatus from '@/components/BackendStatus.vue'
     <div class="footer__inner">
       <span>家政上门服务平台</span>
       <span class="footer__divider">·</span>
-      <span>服务时间 08:00-21:00</span>
-      <span class="footer__divider">·</span>
-      <span>客服热线 400-800-1234</span>
+      <span>在线客服工单 · 24 小时内首次响应</span>
       <span class="footer__divider">·</span>
       <BackendStatus />
     </div>

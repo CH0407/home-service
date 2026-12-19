@@ -1,6 +1,7 @@
 package com.homeservice.entity;
 
 import com.homeservice.entity.enums.ServiceItemStatus;
+import com.homeservice.entity.enums.PricingType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -38,6 +39,24 @@ public class ServiceItem extends BaseEntity {
     /** 计价单位：次 / 小时 / 平方米。 */
     @Column(name = "unit", nullable = false, length = 20)
     private String unit;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pricing_type", nullable = false, length = 20)
+    private PricingType pricingType = PricingType.FIXED;
+
+    @Column(name = "min_quantity", nullable = false)
+    private Integer minQuantity = 1;
+
+    @Column(name = "max_quantity", nullable = false)
+    private Integer maxQuantity = 5;
+
+    /** 按面积计价时，每名服务人员每小时可处理的平方米数。 */
+    @Column(name = "area_per_hour")
+    private Integer areaPerHour;
+
+    /** 按件计价时，从第二件开始每件追加的分钟数。 */
+    @Column(name = "extra_duration_minutes")
+    private Integer extraDurationMinutes = 0;
 
     @Column(name = "duration_minutes")
     private Integer durationMinutes;

@@ -48,6 +48,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final TokenBlacklist tokenBlacklist;
+    private final PhoneVerificationService phoneVerificationService;
 
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
@@ -59,6 +60,7 @@ public class AuthService {
         if (username != null && userRepository.existsByUsername(username)) {
             throw new BizException(40001, "用户名已被注册", HttpStatus.CONFLICT);
         }
+        phoneVerificationService.verifyAndConsume(phone, "REGISTER", request.verificationCode());
 
         SysUser user = new SysUser();
         user.setPhone(phone);

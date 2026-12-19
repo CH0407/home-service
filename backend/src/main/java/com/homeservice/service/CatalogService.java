@@ -13,6 +13,7 @@ import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffScore;
 import com.homeservice.entity.enums.ScoreLevel;
+import com.homeservice.entity.enums.PricingType;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.repository.RankingConfigRepository;
 import com.homeservice.repository.ServiceCategoryRepository;
@@ -289,14 +290,49 @@ public class CatalogService {
     }
 
     private void applyItemRequest(ServiceItem item, ServiceItemRequest request) {
+        String unit = request.unit().trim();
+        PricingType pricingType = request.pricingType() == null
+                ? inferPricingType(unit) : request.pricingType();
+        int min = request.minQuantity() == null ? 1 : request.minQuantity();
+        int max = request.maxQuantity() == null ? defaultMax(pricingType) : request.maxQuantity();
+        if (max < min) {
+            throw new BizException(10001, "最大数量不能小于最小数量");
+        }
         item.setCategoryId(request.categoryId());
         item.setName(request.name().trim());
         item.setSummary(request.summary());
         item.setPriceFen(request.priceFen());
-        item.setUnit(request.unit().trim());
+        item.setUnit(unit);
+        item.setPricingType(pricingType);
+        item.setMinQuantity(min);
+        item.setMaxQuantity(max);
+        item.setAreaPerHour(pricingType == PricingType.AREA
+                ? (request.areaPerHour() == null ? 50 : request.areaPerHour()) : null);
+        item.setExtraDurationMinutes(pricingType == PricingType.PIECE
+                ? (request.extraDurationMinutes() == null ? 30 : request.extraDurationMinutes()) : 0);
         item.setDurationMinutes(request.durationMinutes());
         item.setDescription(request.description());
         item.setCoverUrl(request.coverUrl());
+    }
+
+    private PricingType inferPricingType(String unit) {
+        return switch (unit) {
+            case "小时" -> PricingType.HOURLY;
+            case "平方米" -> PricingType.AREA;
+            case "件" -> PricingType.PIECE;
+            case "天", "月" -> PricingType.QUOTE;
+            default -> PricingType.FIXED;
+        };
+    }
+
+    private int defaultMax(PricingType type) {
+        return switch (type) {
+            case FIXED -> 5;
+            case HOURLY -> 12;
+            case AREA -> 1000;
+            case PIECE -> 20;
+            case QUOTE -> 1;
+        };
     }
 
     private ServiceItem findItem(Long id) {

@@ -13,7 +13,7 @@ export function deleteMySchedule(id) {
     return request.delete(`/v1/staff-schedules/me/${id}`)
 }
 
-/** 公开可约时段：date=YYYY-MM-DD，itemId 可选（按项目时长过滤）。 */
+/** 公开可约时段：date=YYYY-MM-DD，itemId + quantity 按计价规则计算服务时长。 */
 export function listStaffSlots(staffId, params) {
     return request.get(`/v1/staff/${staffId}/slots`, { params })
 }

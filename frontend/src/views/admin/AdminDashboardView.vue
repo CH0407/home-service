@@ -21,7 +21,7 @@ import StatusTag from '@/components/StatusTag.vue'
 import { listApplications } from '@/api/applications'
 import { listAdminComplaints } from '@/api/complaints'
 import { listAllOrders } from '@/api/orders'
-import { listAdminIncomes } from '@/api/income'
+import { getAdminIncomeSummary } from '@/api/income'
 import { listAuditLogs } from '@/api/admin'
 import { APPLICATION_STATUS, COMPLAINT_STATUS, COMPLAINT_TYPE, ORDER_STATUS } from '@/utils/constants'
 import { fenToYuan, formatDateTime } from '@/utils'
@@ -192,14 +192,14 @@ async function load() {
     const logRequest = isSuperAdmin.value
       ? safe(listAuditLogs({ page: 1, pageSize: 5 }))
       : Promise.resolve(null)
-    const [aPending, aApproved, aRejected, cPending, oPending, incomesPage, completedPage, recentPage, logPage] =
+    const [aPending, aApproved, aRejected, cPending, oPending, incomeSummary, completedPage, recentPage, logPage] =
       await Promise.all([
         canApplications.value ? safe(listApplications({ status: 'PENDING', page: 1, pageSize: 4 })) : Promise.resolve(null),
         canApplications.value ? safe(listApplications({ status: 'APPROVED', page: 1, pageSize: 1 })) : Promise.resolve(null),
         canApplications.value ? safe(listApplications({ status: 'REJECTED', page: 1, pageSize: 1 })) : Promise.resolve(null),
         canComplaints.value ? safe(listAdminComplaints({ status: 'PENDING', page: 1, pageSize: 4 })) : Promise.resolve(null),
         canOrders.value ? safe(listAllOrders({ status: 'PENDING_CONFIRM', page: 1, pageSize: 4 })) : Promise.resolve(null),
-        canIncomes.value ? safe(listAdminIncomes({ page: 1, pageSize: 50 })) : Promise.resolve(null),
+        canIncomes.value ? safe(getAdminIncomeSummary({ status: 'PENDING' })) : Promise.resolve(null),
         canOrders.value ? safe(listAllOrders({ status: 'COMPLETED', page: 1, pageSize: 50 })) : Promise.resolve(null),
         canOrders.value ? safe(listAllOrders({ page: 1, pageSize: 50 })) : Promise.resolve(null),
         logRequest,
@@ -214,12 +214,11 @@ async function load() {
     counts.rejected = totalOf(aRejected)
     counts.total = counts.pending + counts.approved + counts.rejected
 
-    const pendingIncomes = recordsOf(incomesPage).filter((row) => row.status === 'PENDING')
     kpi.pendingApplications = todo.applications.total
     kpi.pendingComplaints = todo.complaints.total
     kpi.pendingOrders = todo.orders.total
-    kpi.pendingIncomeFen = pendingIncomes.reduce((sum, row) => sum + Number(row.netAmountFen || 0), 0)
-    kpi.pendingIncomeCount = pendingIncomes.length
+    kpi.pendingIncomeFen = Number(incomeSummary?.netTotalFen || 0)
+    kpi.pendingIncomeCount = Number(incomeSummary?.recordCount || 0)
 
     const todayCompletedOrders = recordsOf(completedPage).filter((order) => isToday(order.completedAt))
     kpi.todayCompleted = todayCompletedOrders.length
@@ -325,7 +324,7 @@ onMounted(load)
         @click="goKpi(kpiTargets.orders)"
       >
         <template #foot>
-          完成金额 {{ fenToYuan(kpi.todayCompletedFen) }}
+          收入按实际支付与退款口径统计，见「数据统计」
         </template>
       </StatCard>
     </div>
@@ -484,9 +483,9 @@ onMounted(load)
               <p class="trend-meta__value">{{ trendMeta.todayCancelled }}</p>
             </div>
             <div>
-              <p class="muted small">今日完成金额</p>
+              <p class="muted small">最近订单样本</p>
               <p class="trend-meta__value trend-meta__value--brand">
-                {{ fenToYuan(kpi.todayCompletedFen) }}
+                {{ trendMeta.total }}
               </p>
             </div>
           </div>

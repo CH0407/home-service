@@ -19,7 +19,7 @@ import {
 } from '@/api/orders'
 import { createComplaint } from '@/api/complaints'
 import { uploadImage } from '@/api/upload'
-import { ORDER_STATUS, PAYMENT_CHANNEL, COMPLAINT_TYPE } from '@/utils/constants'
+import { ORDER_STATUS, COMPLAINT_TYPE } from '@/utils/constants'
 import { complaintDetailRoute, fenToYuan, formatDateTime } from '@/utils'
 
 /** 订单列表：客户看自己下的单，服务人员看指派给自己的单，操作按钮按角色收敛。 */
@@ -37,7 +37,7 @@ const staffView = computed(() => isStaff.value && staffSide.value === 'staff')
 const canCreate = computed(() => customerView.value)
 const description = computed(() => {
   if (isStaff.value && staffSide.value === 'staff') {
-    return '这里只显示指派给你的订单：确认接单后上门服务，完成后系统按 T+1 生成结算明细'
+    return '这里只显示指派给你的订单：支付成功后上门服务，完成并经过 7 天售后冻结期后进入结算'
   }
   if (isStaff.value) {
     return '这里显示你作为客户下的订单：支持支付、改约、取消、评价与投诉'
@@ -134,7 +134,7 @@ async function cancel(row) {
   }
   await cancelOrder(row.id, { reason: '客户取消' })
   ElMessage.success(quote?.refundableFen > 0
-    ? `订单已取消，退款 ${fenToYuan(quote.refundableFen)} 元将原路退回`
+    ? `订单已取消，测试退款 ${fenToYuan(quote.refundableFen)} 元已记录`
     : '订单已取消')
   load()
 }
@@ -370,8 +370,8 @@ onMounted(load)
             </el-button>
             <el-button v-if="staffView && row.status === 'PENDING_CONFIRM'" link @click="confirm(row)">确认接单</el-button>
             <el-button v-if="staffView && row.status === 'PENDING_CONFIRM'" link type="danger" @click="reject(row)">拒单</el-button>
-            <el-button v-if="customerView && row.status === 'CONFIRMED'" link @click="openPay(row)">支付</el-button>
-            <el-button v-if="staffView && row.status === 'CONFIRMED'" link type="primary" @click="openStart(row)">
+            <el-button v-if="customerView && row.status === 'CONFIRMED' && !row.paid" link @click="openPay(row)">支付</el-button>
+            <el-button v-if="staffView && row.status === 'CONFIRMED' && row.paid" link type="primary" @click="openStart(row)">
               开始服务
             </el-button>
             <el-button
@@ -384,7 +384,7 @@ onMounted(load)
             </el-button>
             <el-button v-if="customerView && row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
             <el-button
-              v-if="customerView && ['COMPLETED', 'CANCELLED'].includes(row.status)"
+              v-if="customerView && ['CONFIRMED', 'IN_SERVICE', 'COMPLETED', 'CANCELLED'].includes(row.status)"
               link
               type="danger"
               @click="openComplaint(row)"
@@ -423,14 +423,7 @@ onMounted(load)
           <span>{{ fenToYuan(payTarget?.totalAmountFen) }}</span>
         </el-form-item>
         <el-form-item label="支付渠道">
-          <el-select v-model="payChannel" style="width: 100%">
-            <el-option
-              v-for="(v, k) in PAYMENT_CHANNEL"
-              :key="k"
-              :label="v.text"
-              :value="k"
-            />
-          </el-select>
+          <el-tag type="warning" effect="plain">测试支付（MOCK）</el-tag>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -497,7 +490,7 @@ onMounted(load)
         type="warning"
         :closable="false"
         show-icon
-        title="已完成订单不支持退款；提交投诉后由客服给出解决方案，补偿方式为线上现金红包或优惠券。"
+        title="已支付订单在待服务、服务中及完成后 7 天内可提交工单；客服将在 24 小时内首次响应。"
       />
       <el-form label-width="90px" class="complaint-form">
         <el-form-item label="订单号">

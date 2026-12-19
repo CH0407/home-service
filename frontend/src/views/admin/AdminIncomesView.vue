@@ -4,12 +4,13 @@ import { useRoute } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
-import { getAdminIncomeSummary, listAdminIncomes } from '@/api/income'
+import { getAdminIncomeSummary, listAdminIncomes, registerAdminIncomePayout } from '@/api/income'
+import { ElMessage } from 'element-plus'
 import { listAdminStaff } from '@/api/staff'
 import { INCOME_STATUS } from '@/utils/constants'
 import { fenToYuan, parsePositiveId } from '@/utils'
 
-/** 结算明细：T+1 生成的收入拆分，本页只看出款状态，实际转账待接入。 */
+/** 结算明细：支付成功且完成 7 天冻结后生成，管理员在此登记线下打款。 */
 const route = useRoute()
 const { rows, total, loading, query, load, search, reset, changePage } = useList(listAdminIncomes, {
   staffId: '',
@@ -25,6 +26,32 @@ if (routeStaffId) {
 
 const staffOptions = ref([])
 const summary = reactive({ grossTotalFen: 0, commissionTotalFen: 0, netTotalFen: 0, recordCount: 0 })
+const payoutVisible = ref(false)
+const payoutTarget = ref(null)
+const payoutSaving = ref(false)
+const payoutForm = reactive({ payoutMethod: '支付宝转账', payoutReference: '' })
+
+function openPayout(row) {
+  payoutTarget.value = row
+  Object.assign(payoutForm, { payoutMethod: '支付宝转账', payoutReference: '' })
+  payoutVisible.value = true
+}
+
+async function submitPayout() {
+  if (!payoutForm.payoutReference.trim()) {
+    ElMessage.warning('请填写打款流水号')
+    return
+  }
+  payoutSaving.value = true
+  try {
+    await registerAdminIncomePayout(payoutTarget.value.id, payoutForm)
+    ElMessage.success('已登记线下打款')
+    payoutVisible.value = false
+    await Promise.all([load(), loadSummary()])
+  } finally {
+    payoutSaving.value = false
+  }
+}
 
 async function loadStaff() {
   try {
@@ -72,7 +99,7 @@ onMounted(() => {
 
 <template>
   <div>
-    <PageHeader title="结算明细" description="服务完成后按平台抽成拆分，结算日为完成日次日（T+1）；出款走微信商家转账，渠道接入前保持「待出款」" />
+    <PageHeader title="结算明细" description="支付成功且完成 7 天售后冻结后生成；平台抽成 5%，由管理员登记线下打款流水" />
 
     <div class="summary">
       <div class="summary__item">
@@ -137,6 +164,14 @@ onMounted(() => {
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><StatusTag :dict="INCOME_STATUS" :code="row.status" /></template>
         </el-table-column>
+        <el-table-column label="操作" width="110">
+          <template #default="{ row }">
+            <el-button v-if="row.status === 'PENDING'" link type="primary" @click="openPayout(row)">
+              登记打款
+            </el-button>
+            <span v-else>{{ row.payoutReference || '已登记' }}</span>
+          </template>
+        </el-table-column>
       </el-table>
 
       <div class="pager">
@@ -149,6 +184,27 @@ onMounted(() => {
         />
       </div>
     </el-card>
+
+    <el-dialog v-model="payoutVisible" title="登记线下打款" width="440px">
+      <el-form label-width="90px">
+        <el-form-item label="订单号">{{ payoutTarget?.orderNo }}</el-form-item>
+        <el-form-item label="打款金额">{{ fenToYuan(payoutTarget?.netAmountFen) }} 元</el-form-item>
+        <el-form-item label="打款方式">
+          <el-select v-model="payoutForm.payoutMethod" style="width: 100%">
+            <el-option label="支付宝转账" value="支付宝转账" />
+            <el-option label="微信转账" value="微信转账" />
+            <el-option label="银行转账" value="银行转账" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="打款流水">
+          <el-input v-model="payoutForm.payoutReference" maxlength="100" placeholder="线下渠道交易号或凭证号" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="payoutVisible = false">取消</el-button>
+        <el-button type="primary" :loading="payoutSaving" @click="submitPayout">确认登记</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 

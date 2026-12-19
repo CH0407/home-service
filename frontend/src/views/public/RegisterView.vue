@@ -1,8 +1,9 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { sendPhoneCode } from '@/api/auth'
 
 /** 注册页：手机号（学号）作为登录凭证，注册成功后自动登录并跳工作台 */
 const router = useRouter()
@@ -15,6 +16,13 @@ const form = reactive({
   phone: '',
   password: '',
   confirmPassword: '',
+  verificationCode: '',
+})
+const codeSending = ref(false)
+const countdown = ref(0)
+let timer = null
+onUnmounted(() => {
+  if (timer) window.clearInterval(timer)
 })
 
 const rules = {
@@ -40,6 +48,34 @@ const rules = {
       trigger: 'blur',
     },
   ],
+  verificationCode: [
+    { required: true, message: '请输入手机号验证码', trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: '验证码必须为 6 位数字', trigger: 'blur' },
+  ],
+}
+
+async function requestCode() {
+  if (!/^1\d{10}$/.test(form.phone)) {
+    ElMessage.warning('请先输入正确的手机号')
+    return
+  }
+  codeSending.value = true
+  try {
+    const result = await sendPhoneCode({ phone: form.phone, purpose: 'REGISTER' })
+    if (result.devCode) {
+      form.verificationCode = result.devCode
+      ElMessage.info('当前为测试短信，验证码已自动填入')
+    } else {
+      ElMessage.success('验证码已发送')
+    }
+    countdown.value = 60
+    timer = window.setInterval(() => {
+      countdown.value -= 1
+      if (countdown.value <= 0) window.clearInterval(timer)
+    }, 1000)
+  } finally {
+    codeSending.value = false
+  }
 }
 
 async function submit() {
@@ -52,6 +88,7 @@ async function submit() {
       nickname: form.nickname.trim(),
       phone: form.phone.trim(),
       password: form.password,
+      verificationCode: form.verificationCode.trim(),
     })
     // 注册后使用手机号换取 Token
     await auth.login({ account: form.phone.trim(), password: form.password })
@@ -77,6 +114,15 @@ async function submit() {
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" maxlength="11" placeholder="11 位数字，用于登录与联系" />
+        </el-form-item>
+        <el-form-item label="手机号验证码" prop="verificationCode">
+          <div class="code-row">
+            <el-input v-model="form.verificationCode" maxlength="6" placeholder="6 位验证码" />
+            <el-button :loading="codeSending" :disabled="countdown > 0" @click="requestCode">
+              {{ countdown > 0 ? `${countdown}s` : '获取验证码' }}
+            </el-button>
+          </div>
+          <span class="code-tip">没有短信凭证时使用明确标识的测试验证码</span>
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input v-model="form.password" type="password" show-password placeholder="至少 8 位，含字母和数字" />
@@ -123,6 +169,9 @@ async function submit() {
   width: 100%;
   margin-top: 4px;
 }
+
+.code-row { display: flex; gap: 8px; width: 100%; }
+.code-tip { color: var(--hs-text-muted); font-size: 12px; }
 
 .auth__foot {
   margin: 16px 0 0;

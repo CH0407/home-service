@@ -40,6 +40,8 @@ public record StaffApplicationRequest(
         @Size(max = 500, message = "资质说明长度不能超过 500")
         String qualifications,
 
+        @NotBlank(message = "请上传身份证件或资质证明材料")
+        @Size(max = 1000, message = "证明材料地址过长")
         String credentialFiles,
 
         LocalDate credentialExpireAt

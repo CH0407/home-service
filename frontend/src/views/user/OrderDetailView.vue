@@ -18,7 +18,7 @@ import {
 } from '@/api/orders'
 import { createComplaint } from '@/api/complaints'
 import { uploadImage } from '@/api/upload'
-import { ORDER_STATUS, PAYMENT_CHANNEL, COMPLAINT_TYPE } from '@/utils/constants'
+import { ORDER_STATUS, COMPLAINT_TYPE } from '@/utils/constants'
 import { complaintDetailRoute, fenToYuan, formatDateTime } from '@/utils'
 
 /** 订单详情：承载通知、预约转订单与列表的深链定位，按归属与状态收敛操作 */
@@ -143,7 +143,7 @@ async function handleCancel() {
   }
   await cancelOrder(order.value.id, { reason: '客户取消' })
   ElMessage.success(quote?.refundableFen > 0
-    ? `订单已取消，退款 ${fenToYuan(quote.refundableFen)} 元将原路退回`
+    ? `订单已取消，测试退款 ${fenToYuan(quote.refundableFen)} 元已记录`
     : '订单已取消')
   load()
 }
@@ -292,11 +292,11 @@ onMounted(load)
             >
               改约
             </el-button>
-            <el-button v-if="order.status === 'CONFIRMED'" type="primary" @click="openPay">支付</el-button>
+            <el-button v-if="order.status === 'CONFIRMED' && !order.paid" type="primary" @click="openPay">支付</el-button>
             <el-button v-if="order.status === 'IN_SERVICE'" type="success" @click="handleComplete">确认完成</el-button>
             <el-button v-if="order.status === 'COMPLETED'" type="primary" @click="openEval">评价</el-button>
             <el-button
-              v-if="['COMPLETED', 'CANCELLED'].includes(order.status)"
+              v-if="['CONFIRMED', 'IN_SERVICE', 'COMPLETED', 'CANCELLED'].includes(order.status)"
               type="danger"
               plain
               @click="openComplaint"
@@ -315,7 +315,7 @@ onMounted(load)
           <template v-else-if="staffActs">
             <el-button v-if="order.status === 'PENDING_CONFIRM'" type="primary" @click="handleConfirm">确认接单</el-button>
             <el-button v-if="order.status === 'PENDING_CONFIRM'" type="danger" plain @click="handleReject">拒单</el-button>
-            <el-button v-if="order.status === 'CONFIRMED'" type="primary" @click="openStart">开始服务</el-button>
+            <el-button v-if="order.status === 'CONFIRMED' && order.paid" type="primary" @click="openStart">开始服务</el-button>
             <el-button v-if="order.status === 'IN_SERVICE'" type="success" @click="handleComplete">确认完成</el-button>
           </template>
         </div>
@@ -327,6 +327,9 @@ onMounted(load)
           </el-descriptions-item>
           <el-descriptions-item label="服务项目">{{ order.itemNameSnapshot }}</el-descriptions-item>
           <el-descriptions-item label="服务人员">{{ order.staffName || '待分配' }}</el-descriptions-item>
+          <el-descriptions-item v-if="order.staffPhone" label="服务人员电话">
+            <a :href="`tel:${order.staffPhone}`">{{ order.staffPhone }}</a>
+          </el-descriptions-item>
           <el-descriptions-item label="联系人">{{ order.contactName }}</el-descriptions-item>
           <el-descriptions-item label="联系电话">{{ order.contactPhone }}</el-descriptions-item>
           <el-descriptions-item label="上门时间">{{ formatDateTime(order.serviceStartAt) }}</el-descriptions-item>
@@ -377,14 +380,7 @@ onMounted(load)
           <span>{{ fenToYuan(order?.totalAmountFen) }}</span>
         </el-form-item>
         <el-form-item label="支付渠道">
-          <el-select v-model="payChannel" style="width: 100%">
-            <el-option
-              v-for="(v, k) in PAYMENT_CHANNEL"
-              :key="k"
-              :label="v.text"
-              :value="k"
-            />
-          </el-select>
+          <el-tag type="warning" effect="plain">测试支付（MOCK）</el-tag>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -451,7 +447,7 @@ onMounted(load)
         type="warning"
         :closable="false"
         show-icon
-        title="已完成订单不支持退款；提交投诉后由客服给出解决方案，补偿方式为线上现金红包或优惠券。"
+        title="已支付订单在待服务、服务中及完成后 7 天内可提交工单；客服将在 24 小时内首次响应。"
       />
       <el-form label-width="90px" class="complaint-form">
         <el-form-item label="订单号">

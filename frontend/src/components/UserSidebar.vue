@@ -133,7 +133,7 @@ onMounted(async () => {
     <div class="sidebar__foot">
       <template v-if="isStaff">
         <strong>结算说明</strong>
-        结算周期 T+1；渠道接入前收入统一展示为「待出款」。
+        服务完成并经过 7 天售后冻结期后进入待打款；首版由管理员登记线下打款流水。
       </template>
       <template v-else>
         <strong>需要帮忙？</strong>

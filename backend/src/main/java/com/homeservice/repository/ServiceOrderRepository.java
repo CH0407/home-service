@@ -49,6 +49,14 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
     List<ServiceOrder> findByStatusAndCompletedAtGreaterThanEqualAndCompletedAtBefore(
             OrderStatus status, LocalDateTime from, LocalDateTime to);
 
+    /** 冻结期已满的完成订单，按完成时间顺序生成正式结算。 */
+    List<ServiceOrder> findByStatusAndCompletedAtBeforeOrderByCompletedAtAscIdAsc(
+            OrderStatus status, LocalDateTime completedBefore);
+
+    List<ServiceOrder> findByStatusAndAcceptedAtBefore(OrderStatus status, LocalDateTime acceptedBefore);
+
+    List<ServiceOrder> findByStatusAndOfferExpiresAtBefore(OrderStatus status, LocalDateTime expiredBefore);
+
     long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
 
     /** 工作台：仅返回当前用户自己的最近订单。 */
@@ -172,6 +180,15 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
     @Query("select coalesce(sum(o.totalAmountFen), 0) from ServiceOrder o where o.status = :status")
     Long sumAmountByStatus(@Param("status") OrderStatus status);
 
+    @Query("select coalesce(sum(o.refundedFen), 0) from ServiceOrder o where o.status = :status")
+    Long sumRefundedByStatus(@Param("status") OrderStatus status);
+
+    @Query("""
+            select coalesce(sum(o.refundedFen), 0) from ServiceOrder o
+            where o.userId = :userId and o.status = :status
+            """)
+    Long sumRefundedByUserAndStatus(@Param("userId") Long userId, @Param("status") OrderStatus status);
+
     @Query("""
             select coalesce(sum(o.totalAmountFen), 0) from ServiceOrder o
             where o.status = :status
@@ -180,6 +197,15 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
     Long sumAmountBetween(@Param("status") OrderStatus status,
                           @Param("start") LocalDateTime start,
                           @Param("end") LocalDateTime end);
+
+    @Query("""
+            select coalesce(sum(o.refundedFen), 0) from ServiceOrder o
+            where o.status = :status
+              and o.completedAt >= :start and o.completedAt < :end
+            """)
+    Long sumRefundedBetween(@Param("status") OrderStatus status,
+                            @Param("start") LocalDateTime start,
+                            @Param("end") LocalDateTime end);
 
     long countByStatus(OrderStatus status);
 

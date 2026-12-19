@@ -12,7 +12,7 @@ import {
   updateDraftItem,
   submitItem,
 } from '@/api/catalog'
-import { ITEM_STATUS, UNITS } from '@/utils/constants'
+import { ITEM_STATUS, UNITS, PRICING_TYPE } from '@/utils/constants'
 import { fenToYuan, yuanToFen } from '@/utils/format'
 
 /** 服务人员发布服务项目：草稿 → 提交审核 → 管理员审核，驳回后可修改再提交。 */
@@ -42,6 +42,11 @@ const form = reactive({
   summary: '',
   priceYuan: null,
   unit: '次',
+  pricingType: 'FIXED',
+  minQuantity: 1,
+  maxQuantity: 5,
+  areaPerHour: 50,
+  extraDurationMinutes: 30,
   durationMinutes: null,
   description: '',
   coverUrl: '',
@@ -55,6 +60,17 @@ const rules = {
   categoryId: [{ required: true, message: '请选择分类', trigger: 'change' }],
   priceYuan: [{ required: true, message: '请输入单价', trigger: 'blur' }],
   unit: [{ required: true, message: '请选择计价单位', trigger: 'change' }],
+}
+
+function onPricingTypeChange(value) {
+  const defaults = {
+    FIXED: { unit: '次', minQuantity: 1, maxQuantity: 5, durationMinutes: 60 },
+    HOURLY: { unit: '小时', minQuantity: 1, maxQuantity: 12, durationMinutes: null },
+    AREA: { unit: '平方米', minQuantity: 1, maxQuantity: 1000, areaPerHour: 50, durationMinutes: 0 },
+    PIECE: { unit: '件', minQuantity: 1, maxQuantity: 20, extraDurationMinutes: 30, durationMinutes: 30 },
+    QUOTE: { unit: '天', minQuantity: 1, maxQuantity: 1, durationMinutes: null },
+  }
+  Object.assign(form, defaults[value] || {})
 }
 
 async function loadCategories() {
@@ -74,6 +90,11 @@ function openCreate() {
     summary: '',
     priceYuan: null,
     unit: '次',
+    pricingType: 'FIXED',
+    minQuantity: 1,
+    maxQuantity: 5,
+    areaPerHour: 50,
+    extraDurationMinutes: 30,
     durationMinutes: null,
     description: '',
     coverUrl: '',
@@ -89,6 +110,11 @@ function openEdit(row) {
     summary: row.summary ?? '',
     priceYuan: Number(fenToYuan(row.priceFen, { withSymbol: false })),
     unit: row.unit,
+    pricingType: row.pricingType || 'FIXED',
+    minQuantity: row.minQuantity || 1,
+    maxQuantity: row.maxQuantity || 5,
+    areaPerHour: row.areaPerHour || 50,
+    extraDurationMinutes: row.extraDurationMinutes ?? 0,
     durationMinutes: row.durationMinutes,
     description: row.description ?? '',
     coverUrl: row.coverUrl ?? '',
@@ -106,6 +132,11 @@ async function save() {
     summary: form.summary || null,
     priceFen: yuanToFen(form.priceYuan),
     unit: form.unit,
+    pricingType: form.pricingType,
+    minQuantity: form.minQuantity,
+    maxQuantity: form.maxQuantity,
+    areaPerHour: form.pricingType === 'AREA' ? form.areaPerHour : null,
+    extraDurationMinutes: form.pricingType === 'PIECE' ? form.extraDurationMinutes : 0,
     durationMinutes: form.durationMinutes || null,
     description: form.description || null,
     coverUrl: form.coverUrl || null,
@@ -222,15 +253,39 @@ onMounted(async () => {
         <el-form-item label="单价（元）" prop="priceYuan">
           <el-input-number v-model="form.priceYuan" :min="0" :precision="2" :step="10" />
         </el-form-item>
+        <el-form-item label="计价类型" prop="pricingType">
+          <el-select v-model="form.pricingType" @change="onPricingTypeChange" style="width: 100%">
+            <el-option v-for="(label, code) in PRICING_TYPE" :key="code" :label="label" :value="code" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="计价单位" prop="unit">
           <el-select v-model="form.unit" style="width: 100%">
             <el-option v-for="u in UNITS" :key="u" :label="u" :value="u" />
           </el-select>
         </el-form-item>
-        <el-form-item label="服务时长">
+        <el-form-item label="数量范围">
+          <el-input-number v-model="form.minQuantity" :min="1" />
+          <span class="muted">至</span>
+          <el-input-number v-model="form.maxQuantity" :min="form.minQuantity" />
+        </el-form-item>
+        <el-form-item v-if="form.pricingType === 'FIXED'" label="套餐时长">
           <el-input-number v-model="form.durationMinutes" :min="0" :step="30" />
           <span class="muted">分钟</span>
         </el-form-item>
+        <el-form-item v-if="form.pricingType === 'AREA'" label="每小时面积">
+          <el-input-number v-model="form.areaPerHour" :min="1" />
+          <span class="muted">平方米/小时</span>
+        </el-form-item>
+        <el-form-item v-if="form.pricingType === 'PIECE'" label="首件时长">
+          <el-input-number v-model="form.durationMinutes" :min="0" :step="30" />
+          <span class="muted">分钟</span>
+        </el-form-item>
+        <el-form-item v-if="form.pricingType === 'PIECE'" label="追加件时长">
+          <el-input-number v-model="form.extraDurationMinutes" :min="0" :step="15" />
+          <span class="muted">分钟/件</span>
+        </el-form-item>
+        <el-alert v-if="form.pricingType === 'QUOTE'" type="info" :closable="false"
+                  title="询价项目不能直接下单，需先确认报价" />
         <el-form-item label="封面地址">
           <el-input v-model="form.coverUrl" maxlength="255" placeholder="可选，图片 URL" />
         </el-form-item>

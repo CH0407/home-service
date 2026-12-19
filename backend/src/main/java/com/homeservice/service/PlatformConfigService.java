@@ -49,6 +49,10 @@ public class PlatformConfigService {
     public static final String MAX_ACTIVE_PER_USER = "order.max_active_per_user";
     /** 平台抽成比例。 */
     public static final String COMMISSION_RATE = "settlement.commission_rate";
+    /** 服务完成后的售后与收入冻结天数。 */
+    public static final String SETTLEMENT_HOLD_DAYS = "settlement.hold_days";
+    public static final String PAYMENT_TIMEOUT_MINUTES = "payment.pay_timeout_minutes";
+    public static final String WORKER_OFFER_TIMEOUT_MINUTES = "order.worker_offer_timeout_minutes";
 
     private static final String MODE_PICK_SLOT = "PICK_SLOT";
 
@@ -143,6 +147,22 @@ public class PlatformConfigService {
             return new BigDecimal("0.05");
         }
         return value;
+    }
+
+    /** 服务完成后的冻结天数，默认 7 天。 */
+    public int settlementHoldDays() {
+        int value = intValue(SETTLEMENT_HOLD_DAYS, 7);
+        return value < 0 ? 7 : value;
+    }
+
+    public int paymentTimeoutMinutes() {
+        int value = intValue(PAYMENT_TIMEOUT_MINUTES, 30);
+        return value <= 0 ? 30 : value;
+    }
+
+    public int workerOfferTimeoutMinutes() {
+        int value = intValue(WORKER_OFFER_TIMEOUT_MINUTES, 30);
+        return value <= 0 ? 30 : value;
     }
 
     public String stringValue(String key, String defaultValue) {

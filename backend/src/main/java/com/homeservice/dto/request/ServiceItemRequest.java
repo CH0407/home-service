@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import com.homeservice.entity.enums.PricingType;
 
 /** 服务项目新增/修改请求。 */
 public record ServiceItemRequest(
@@ -27,6 +28,20 @@ public record ServiceItemRequest(
 
         @Min(value = 0, message = "服务时长不能为负数")
         Integer durationMinutes,
+
+        PricingType pricingType,
+
+        @Min(value = 1, message = "最小数量至少为 1")
+        Integer minQuantity,
+
+        @Min(value = 1, message = "最大数量至少为 1")
+        Integer maxQuantity,
+
+        @Min(value = 1, message = "每小时服务面积必须大于 0")
+        Integer areaPerHour,
+
+        @Min(value = 0, message = "追加时长不能为负数")
+        Integer extraDurationMinutes,
 
         String description,
 

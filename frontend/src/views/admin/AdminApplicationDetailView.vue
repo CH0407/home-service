@@ -20,6 +20,14 @@ const saving = ref(false)
 const note = ref('')
 const detail = ref(null)
 const logs = ref([])
+const credentialImages = computed(() => {
+  try {
+    const value = JSON.parse(detail.value?.credentialFiles || '[]')
+    return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []
+  } catch {
+    return []
+  }
+})
 
 const isPending = computed(() => detail.value?.status === 'PENDING')
 /** 返回列表时保留来源筛选条件（如 status=PENDING） */
@@ -113,6 +121,16 @@ onMounted(load)
             <el-descriptions-item label="提交时间">{{ formatDateTime(detail?.submittedAt) }}</el-descriptions-item>
             <el-descriptions-item label="审核时间">{{ formatDateTime(detail?.reviewedAt) }}</el-descriptions-item>
             <el-descriptions-item label="资质说明" :span="2">{{ detail?.qualifications }}</el-descriptions-item>
+            <el-descriptions-item label="证件与资质材料" :span="2">
+              <div v-if="credentialImages.length" class="credentials">
+                <el-image v-for="url in credentialImages" :key="url" :src="url" :preview-src-list="credentialImages"
+                          fit="cover" class="credential" />
+              </div>
+              <span v-else>未上传</span>
+            </el-descriptions-item>
+            <el-descriptions-item label="资质有效期">
+              {{ detail?.credentialExpireAt || '无固定有效期' }}
+            </el-descriptions-item>
             <el-descriptions-item label="自我介绍" :span="2">{{ detail?.intro || '--' }}</el-descriptions-item>
           </el-descriptions>
         </el-card>
@@ -153,6 +171,11 @@ onMounted(load)
     </div>
   </div>
 </template>
+
+<style scoped>
+.credentials { display: flex; flex-wrap: wrap; gap: 8px; }
+.credential { width: 96px; height: 72px; border-radius: 8px; }
+</style>
 
 <style scoped>
 .layout {

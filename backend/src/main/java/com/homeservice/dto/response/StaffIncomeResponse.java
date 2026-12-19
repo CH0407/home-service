@@ -19,13 +19,15 @@ public record StaffIncomeResponse(
         Long netAmountFen,
         LocalDate settleDate,
         IncomeStatus status,
-        LocalDateTime settledAt
+        LocalDateTime settledAt,
+        String payoutMethod,
+        String payoutReference
 ) {
 
     public static StaffIncomeResponse from(StaffIncomeRecord record) {
         return new StaffIncomeResponse(record.getId(), record.getStaffId(), record.getOrderId(),
                 record.getOrderNo(), record.getGrossAmountFen(), record.getCommissionRate(),
                 record.getCommissionFen(), record.getNetAmountFen(), record.getSettleDate(),
-                record.getStatus(), record.getSettledAt());
+                record.getStatus(), record.getSettledAt(), record.getPayoutMethod(), record.getPayoutReference());
     }
 }

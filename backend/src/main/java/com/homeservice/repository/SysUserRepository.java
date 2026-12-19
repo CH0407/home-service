@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.List;
 
 /** 账号仓储。 */
 public interface SysUserRepository extends JpaRepository<SysUser, Long> {
@@ -29,6 +30,8 @@ public interface SysUserRepository extends JpaRepository<SysUser, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from SysUser u where u.id = :id")
     Optional<SysUser> findByIdForUpdate(@Param("id") Long id);
+
+    List<SysUser> findByRoleAndStatus(UserRole role, com.homeservice.entity.enums.UserStatus status);
 
     /** 按角色分页检索，keyword 匹配用户名/昵称/手机号。 */
     @Query("""

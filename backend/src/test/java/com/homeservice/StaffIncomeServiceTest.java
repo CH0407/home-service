@@ -2,7 +2,10 @@ package com.homeservice;
 
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.StaffIncomeRecord;
+import com.homeservice.entity.OrderPayment;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.PaymentStatus;
+import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffIncomeRecordRepository;
 import com.homeservice.service.StaffIncomeService;
@@ -39,6 +42,9 @@ class StaffIncomeServiceTest {
     private StaffIncomeRecordRepository incomeRepository;
 
     @Autowired
+    private OrderPaymentRepository paymentRepository;
+
+    @Autowired
     private ServiceOrderMockDataInitializer mockDataInitializer;
 
     private Fixtures data;
@@ -47,7 +53,7 @@ class StaffIncomeServiceTest {
     @BeforeEach
     void setUp() {
         data = mockDataInitializer.initialize();
-        completionDate = LocalDate.now().minusDays(1);
+        completionDate = LocalDate.now().minusDays(8);
     }
 
     @Test
@@ -56,7 +62,7 @@ class StaffIncomeServiceTest {
         createCompletedOrder(10000L, completionDate.atTime(10, 0));
         createCompletedOrder(20000L, completionDate.atTime(15, 0));
 
-        int created = incomeService.settleCompletedOrders(completionDate);
+        int created = incomeService.settleEligibleOrders(LocalDate.now());
 
         assertThat(created).isEqualTo(2);
         // 共享测试库中可能有开发种子数据的结算记录，只断言本次夹具人员的数据
@@ -69,7 +75,7 @@ class StaffIncomeServiceTest {
         assertThat(first.getCommissionRate()).isEqualByComparingTo(new BigDecimal("0.05"));
         assertThat(first.getCommissionFen()).isEqualTo(500L);
         assertThat(first.getNetAmountFen()).isEqualTo(9500L);
-        assertThat(first.getSettleDate()).isEqualTo(completionDate.plusDays(1));
+        assertThat(first.getSettleDate()).isEqualTo(LocalDate.now());
     }
 
     @Test
@@ -77,8 +83,8 @@ class StaffIncomeServiceTest {
     void settleIsIdempotent() {
         createCompletedOrder(10000L, completionDate.atTime(10, 0));
 
-        assertThat(incomeService.settleCompletedOrders(completionDate)).isEqualTo(1);
-        assertThat(incomeService.settleCompletedOrders(completionDate)).isZero();
+        assertThat(incomeService.settleEligibleOrders(LocalDate.now())).isEqualTo(1);
+        assertThat(incomeService.settleEligibleOrders(LocalDate.now())).isZero();
         assertThat(incomeRepository.findAll().stream()
                 .filter(record -> data.staff1().getId().equals(record.getStaffId()))
                 .count()).isEqualTo(1);
@@ -91,7 +97,18 @@ class StaffIncomeServiceTest {
         order.setStaffId(null);
         orderRepository.save(order);
 
-        assertThat(incomeService.settleCompletedOrders(completionDate)).isZero();
+        assertThat(incomeService.settleEligibleOrders(LocalDate.now())).isZero();
+    }
+
+    @Test
+    @DisplayName("冻结期满但未支付或仍在冻结期的订单不结算")
+    void unpaidAndFrozenOrdersSkipped() {
+        orderRepository.save(buildOrder(10000L, completionDate.atTime(10, 0)));
+        orderRepository.save(buildOrder(12000L, LocalDateTime.now().minusDays(2)));
+        createSuccessPayment(orderRepository.findAll().stream()
+                .filter(order -> order.getTotalAmountFen() == 12000L).findFirst().orElseThrow().getId(), 12000L);
+
+        assertThat(incomeService.settleEligibleOrders(LocalDate.now())).isZero();
     }
 
     @Test
@@ -99,9 +116,9 @@ class StaffIncomeServiceTest {
     void summaryShouldAggregate() {
         createCompletedOrder(10000L, completionDate.atTime(10, 0));
         createCompletedOrder(20000L, completionDate.atTime(15, 0));
-        incomeService.settleCompletedOrders(completionDate);
+        incomeService.settleEligibleOrders(LocalDate.now());
 
-        var summary = incomeService.summary(data.staff1().getId(), completionDate.plusDays(1), null);
+        var summary = incomeService.summary(data.staff1().getId(), LocalDate.now(), null);
 
         assertThat(summary.grossTotalFen()).isEqualTo(30000L);
         assertThat(summary.commissionTotalFen()).isEqualTo(1500L);
@@ -110,7 +127,21 @@ class StaffIncomeServiceTest {
     }
 
     private void createCompletedOrder(long amountFen, LocalDateTime completedAt) {
-        orderRepository.save(buildOrder(amountFen, completedAt));
+        ServiceOrder order = orderRepository.save(buildOrder(amountFen, completedAt));
+        createSuccessPayment(order.getId(), amountFen);
+    }
+
+    private void createSuccessPayment(Long orderId, long amountFen) {
+        OrderPayment payment = new OrderPayment();
+        payment.setPaymentNo("PAYTEST" + System.nanoTime());
+        payment.setOrderId(orderId);
+        payment.setUserId(data.customer1().getId());
+        payment.setChannel(com.homeservice.entity.enums.PaymentChannel.MOCK);
+        payment.setAmountFen(amountFen);
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setPaidAt(LocalDateTime.now());
+        payment.setExternalTradeNo("MOCK-" + payment.getPaymentNo());
+        paymentRepository.save(payment);
     }
 
     /** 构造已完成订单（不落库，由调用方决定是否保存）。 */

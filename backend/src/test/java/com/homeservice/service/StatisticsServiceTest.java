@@ -10,6 +10,7 @@ import com.homeservice.repository.AppointmentRepository;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
+import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.StaffRepository;
 import com.homeservice.security.AuthUser;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +46,8 @@ class StatisticsServiceTest {
     private ServiceCategoryRepository categoryRepository;
     @Mock
     private NotificationService notificationService;
+    @Mock
+    private OrderPaymentRepository paymentRepository;
 
     @InjectMocks
     private StatisticsService statisticsService;
@@ -54,8 +57,13 @@ class StatisticsServiceTest {
     void overviewShouldAggregateAllMetrics() {
         when(orderRepository.count()).thenReturn(10L);
         when(orderRepository.countByStatus(OrderStatus.COMPLETED)).thenReturn(4L);
-        when(orderRepository.sumAmountByStatus(OrderStatus.COMPLETED)).thenReturn(4000L);
-        when(orderRepository.sumAmountBetween(eq(OrderStatus.COMPLETED), any(), any())).thenReturn(500L);
+        when(paymentRepository.sumAmountForOrderStatus(
+                com.homeservice.entity.enums.PaymentStatus.SUCCESS, OrderStatus.COMPLETED)).thenReturn(4500L);
+        when(orderRepository.sumRefundedByStatus(OrderStatus.COMPLETED)).thenReturn(500L);
+        when(paymentRepository.sumAmountForCompletedBetween(
+                eq(com.homeservice.entity.enums.PaymentStatus.SUCCESS), eq(OrderStatus.COMPLETED),
+                any(), any())).thenReturn(500L);
+        when(orderRepository.sumRefundedBetween(eq(OrderStatus.COMPLETED), any(), any())).thenReturn(0L);
 
         ServiceOrderRepository.StatusCount doneCount = mock(ServiceOrderRepository.StatusCount.class);
         when(doneCount.getStatus()).thenReturn(OrderStatus.COMPLETED);
@@ -98,9 +106,14 @@ class StatisticsServiceTest {
     void overviewShouldHandleEmptyData() {
         when(orderRepository.count()).thenReturn(0L);
         when(orderRepository.countByStatus(OrderStatus.COMPLETED)).thenReturn(0L);
-        when(orderRepository.sumAmountByStatus(OrderStatus.COMPLETED)).thenReturn(null);
+        when(paymentRepository.sumAmountForOrderStatus(
+                com.homeservice.entity.enums.PaymentStatus.SUCCESS, OrderStatus.COMPLETED)).thenReturn(null);
+        when(orderRepository.sumRefundedByStatus(OrderStatus.COMPLETED)).thenReturn(null);
         when(orderRepository.countGroupByStatus()).thenReturn(List.of());
-        when(orderRepository.sumAmountBetween(eq(OrderStatus.COMPLETED), any(), any())).thenReturn(null);
+        when(paymentRepository.sumAmountForCompletedBetween(
+                eq(com.homeservice.entity.enums.PaymentStatus.SUCCESS), eq(OrderStatus.COMPLETED),
+                any(), any())).thenReturn(null);
+        when(orderRepository.sumRefundedBetween(eq(OrderStatus.COMPLETED), any(), any())).thenReturn(null);
         when(categoryRepository.findAll()).thenReturn(List.of());
         when(itemRepository.countGroupByCategory()).thenReturn(List.of());
         when(itemRepository.findTop5ByOrderBySalesCountDesc()).thenReturn(List.of());
@@ -121,7 +134,9 @@ class StatisticsServiceTest {
         when(itemRepository.count()).thenReturn(5L);
         when(staffRepository.count()).thenReturn(3L);
         when(orderRepository.count()).thenReturn(12L);
-        when(orderRepository.sumAmountByStatus(OrderStatus.COMPLETED)).thenReturn(900L);
+        when(paymentRepository.sumAmountForOrderStatus(
+                com.homeservice.entity.enums.PaymentStatus.SUCCESS, OrderStatus.COMPLETED)).thenReturn(900L);
+        when(orderRepository.sumRefundedByStatus(OrderStatus.COMPLETED)).thenReturn(0L);
         when(notificationService.recent(1L)).thenReturn(List.of());
 
         AuthUser admin = new AuthUser(1L, "admin01", UserRole.ADMIN, "jti", Instant.now().plusSeconds(60));
@@ -139,7 +154,9 @@ class StatisticsServiceTest {
     void dashboardForNormalUser() {
         when(orderRepository.findTop3ByUserIdOrderByCreatedAtDesc(9L)).thenReturn(List.of());
         when(orderRepository.countByUserId(9L)).thenReturn(4L);
-        when(orderRepository.sumAmountByUserIdAndStatus(9L, OrderStatus.COMPLETED)).thenReturn(300L);
+        when(paymentRepository.sumAmountForUserOrderStatus(
+                9L, com.homeservice.entity.enums.PaymentStatus.SUCCESS, OrderStatus.COMPLETED)).thenReturn(300L);
+        when(orderRepository.sumRefundedByUserAndStatus(9L, OrderStatus.COMPLETED)).thenReturn(0L);
         when(appointmentRepository.findTop3ByUserIdOrderByCreatedAtDesc(9L)).thenReturn(List.of());
         when(appointmentRepository.countByUserId(9L)).thenReturn(2L);
         when(itemRepository.count()).thenReturn(5L);
@@ -154,8 +171,9 @@ class StatisticsServiceTest {
         assertThat(response.revenueFen()).isEqualTo(300L);
         assertThat(response.recentOrders()).isEmpty();
         verify(orderRepository).countByUserId(9L);
-        verify(orderRepository).sumAmountByUserIdAndStatus(9L, OrderStatus.COMPLETED);
+        verify(paymentRepository).sumAmountForUserOrderStatus(
+                9L, com.homeservice.entity.enums.PaymentStatus.SUCCESS, OrderStatus.COMPLETED);
         verify(orderRepository, never()).count();
-        verify(orderRepository, never()).sumAmountByStatus(OrderStatus.COMPLETED);
+        verify(orderRepository, never()).sumRefundedByStatus(OrderStatus.COMPLETED);
     }
 }

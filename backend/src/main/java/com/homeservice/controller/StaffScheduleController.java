@@ -61,7 +61,8 @@ public class StaffScheduleController {
     public ApiResponse<List<StaffSlotResponse>> slots(
             @PathVariable Long id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-            @RequestParam(required = false) Long itemId) {
-        return ApiResponse.ok(scheduleService.slots(id, date, itemId));
+            @RequestParam(required = false) Long itemId,
+            @RequestParam(required = false, defaultValue = "1") Integer quantity) {
+        return ApiResponse.ok(scheduleService.slots(id, date, itemId, quantity));
     }
 }

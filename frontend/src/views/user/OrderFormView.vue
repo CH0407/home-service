@@ -115,7 +115,11 @@ async function loadSlots() {
   }
   slotsLoading.value = true
   try {
-    const data = await listStaffSlots(form.staffId, { date: slotDate.value, itemId: form.itemId })
+    const data = await listStaffSlots(form.staffId, {
+      date: slotDate.value,
+      itemId: form.itemId,
+      quantity: form.quantity,
+    })
     slots.value = Array.isArray(data) ? data : []
   } catch {
     slots.value = []
@@ -132,6 +136,9 @@ watch(() => form.staffId, () => {
 })
 watch(slotDate, loadSlots)
 watch(() => form.itemId, loadSlots)
+watch(() => form.quantity, () => {
+  if (form.staffId) loadSlots()
+})
 
 const rules = {
   contactName: [{ required: true, message: '请输入联系人', trigger: 'blur' }],
@@ -350,7 +357,15 @@ onMounted(async () => {
           />
         </el-form-item>
         <el-form-item label="数量">
-          <el-input-number v-model="form.quantity" :min="1" :max="99" />
+          <el-input-number
+            v-model="form.quantity"
+            :min="selectedItem?.minQuantity || 1"
+            :max="selectedItem?.maxQuantity || 5"
+            :disabled="selectedItem?.pricingType === 'QUOTE'"
+          />
+          <span v-if="selectedItem?.pricingType === 'QUOTE'" class="muted">
+            该项目需先询价，当前不能直接下单
+          </span>
         </el-form-item>
         <el-form-item label="上门地址" prop="address">
           <el-input v-model="form.address" type="textarea" :rows="2" maxlength="255" show-word-limit />
@@ -363,7 +378,7 @@ onMounted(async () => {
           <span class="muted">（单价 × 数量，提交时以分为单位落库）</span>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+          <el-button type="primary" :loading="saving" :disabled="selectedItem?.pricingType === 'QUOTE'" @click="submit">保存</el-button>
           <el-button @click="router.push('/orders')">取消</el-button>
         </el-form-item>
       </el-form>

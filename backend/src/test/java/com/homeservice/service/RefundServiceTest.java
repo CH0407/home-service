@@ -159,6 +159,7 @@ class RefundServiceTest {
         payment.setId(9L);
         payment.setAmountFen(amountFen);
         payment.setStatus(status);
+        payment.setChannel(com.homeservice.entity.enums.PaymentChannel.MOCK);
         return payment;
     }
 

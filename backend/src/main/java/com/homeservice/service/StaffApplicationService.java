@@ -154,6 +154,10 @@ public class StaffApplicationService {
         if (staffRepository.existsByUserId(application.getUserId())) {
             throw new BizException(70002, "该账号已有人员档案", HttpStatus.CONFLICT);
         }
+        if (application.getCredentialExpireAt() != null
+                && application.getCredentialExpireAt().isBefore(LocalDate.now())) {
+            throw new BizException(90002, "资质材料已过期，不能通过审核", HttpStatus.CONFLICT);
+        }
 
         application.setStatus(ApplicationStatus.APPROVED);
         application.setReviewerId(operator.id());

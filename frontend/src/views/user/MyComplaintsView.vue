@@ -39,7 +39,7 @@ onMounted(async () => {
   <div>
     <PageHeader
       title="我的投诉"
-      description="已完成订单不支持退款，售后通过投诉处理：客服给出解决方案，补偿以线上现金红包或优惠券形式发放"
+      description="服务中及完成后 7 天内可提交售后；客服首次响应 SLA 为 24 小时，处理结果使用退款、返工或平台优惠券"
     />
 
     <el-card shadow="never" class="card">
@@ -71,6 +71,13 @@ onMounted(async () => {
         </el-table-column>
         <el-table-column label="处理时间" width="170">
           <template #default="{ row }">{{ row.handledAt ? formatDateTime(row.handledAt) : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="首次响应" width="170">
+          <template #default="{ row }">
+            <span v-if="row.firstRespondedAt">{{ formatDateTime(row.firstRespondedAt) }}</span>
+            <el-tag v-else-if="row.responseOverdue" type="danger" size="small">已超时</el-tag>
+            <span v-else>待响应，截止 {{ formatDateTime(row.responseDueAt) }}</span>
+          </template>
         </el-table-column>
       </el-table>
 

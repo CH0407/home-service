@@ -24,6 +24,10 @@ public record ComplaintResponse(
         CompensationType compensationType,
         Long compensationAmountFen,
         Long handlerId,
+        Long assigneeId,
+        LocalDateTime responseDueAt,
+        LocalDateTime firstRespondedAt,
+        boolean responseOverdue,
         LocalDateTime handledAt,
         LocalDateTime createdAt
 ) {
@@ -33,7 +37,11 @@ public record ComplaintResponse(
         return new ComplaintResponse(complaint.getId(), complaint.getOrderId(), orderNo, complaint.getUserId(),
                 complaint.getStaffId(), staffName, complaint.getType(), complaint.getDescription(), images,
                 complaint.getStatus(), complaint.getSolution(), complaint.getCompensationType(),
-                complaint.getCompensationAmountFen(), complaint.getHandlerId(), complaint.getHandledAt(),
-                complaint.getCreatedAt());
+                complaint.getCompensationAmountFen(), complaint.getHandlerId(), complaint.getAssigneeId(),
+                complaint.getResponseDueAt(), complaint.getFirstRespondedAt(),
+                complaint.getFirstRespondedAt() == null
+                        && complaint.getResponseDueAt() != null
+                        && complaint.getResponseDueAt().isBefore(LocalDateTime.now()),
+                complaint.getHandledAt(), complaint.getCreatedAt());
     }
 }

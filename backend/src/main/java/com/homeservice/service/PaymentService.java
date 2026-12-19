@@ -58,7 +58,9 @@ public class PaymentService {
         if (operator.role() == UserRole.ADMIN || operator.role() == UserRole.SUPER_ADMIN) {
             throw new BizException(1003, "管理员不参与交易", HttpStatus.FORBIDDEN);
         }
-        ServiceOrder order = requireOrder(orderId);
+        // 与取消/服务开始共用订单行锁，避免支付、取消并发时出现已取消订单收款。
+        ServiceOrder order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new BizException(80001, "订单不存在", HttpStatus.NOT_FOUND));
         if (!order.getUserId().equals(operator.id())) {
             throw new BizException(80005, "无权支付该订单", HttpStatus.FORBIDDEN);
         }
@@ -77,17 +79,18 @@ public class PaymentService {
         payment.setAmountFen(order.getTotalAmountFen());
         payment.setStatus(PaymentStatus.PENDING);
         PaymentGateway gateway = gatewayFor(request.channel());
-        if (gateway != null) {
-            // 渠道已接入：按网关返回的结果落状态，MOCK 即本地直接把支付单置为成功。
-            PaymentGatewayResult result = gateway.create(payment.getPaymentNo(), payment.getAmountFen());
-            if (result.success()) {
-                payment.setStatus(PaymentStatus.SUCCESS);
-                payment.setExternalTradeNo(result.externalTradeNo());
-                payment.setPaidAt(LocalDateTime.now());
-            } else {
-                payment.setStatus(PaymentStatus.FAILED);
-                payment.setFailReason(result.failReason());
-            }
+        if (gateway == null) {
+            throw new BizException(150005, "该支付渠道尚未配置，请使用可用的支付方式", HttpStatus.CONFLICT);
+        }
+        // 只有已注册网关才能创建支付；MOCK 在 dev/test 中直接模拟成功。
+        PaymentGatewayResult result = gateway.create(payment.getPaymentNo(), payment.getAmountFen());
+        if (result.success()) {
+            payment.setStatus(PaymentStatus.SUCCESS);
+            payment.setExternalTradeNo(result.externalTradeNo());
+            payment.setPaidAt(LocalDateTime.now());
+        } else {
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setFailReason(result.failReason());
         }
         try {
             paymentRepository.saveAndFlush(payment);

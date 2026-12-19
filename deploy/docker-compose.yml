@@ -26,6 +26,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
+      SPRING_PROFILES_ACTIVE: prod
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
       MYSQL_DATABASE: ${MYSQL_DATABASE}
@@ -36,6 +37,9 @@ services:
       PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:-dev-only-change-me}
       UPLOAD_DIR: /app/uploads
       SERVER_PORT: 8080
+      PAYMENT_PROVIDER_MODE: ${PAYMENT_PROVIDER_MODE:disabled}
+      SMS_PROVIDER_MODE: ${SMS_PROVIDER_MODE:disabled}
+      IDENTITY_PROVIDER_MODE: ${IDENTITY_PROVIDER_MODE:manual}
     volumes:
       - uploads:/app/uploads
     expose:
