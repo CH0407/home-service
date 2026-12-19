@@ -5,7 +5,7 @@
 | 容器 | 作用 | 对外端口 |
 |---|---|---|
 | `frontend`（nginx） | 托管 Vue 构建产物，反代 `/api`、`/uploads` | 80 |
-| `backend`（Spring Boot） | 业务接口，Flyway 自动建表 | 仅内部 8080 |
+| `backend`（Spring Boot） | 业务接口，Flyway 自动建表；Compose 显式设置 `SERVER_PORT=8080` | 仅内部 8080 |
 | `mysql` | MySQL 8.4，数据在命名卷 `mysql-data` | 不对外暴露 |
 
 ## 0. 前提
@@ -45,7 +45,7 @@ cd home-service
 ```powershell
 # 方式 B：从本地打包上传（在 Windows 上执行）
 # 先排除 node_modules / target
-scp -r C:\Users\33243\Documents\Trae-CN\home-service user@服务器IP:/opt/home-service
+scp -r D:\projects\home-service user@服务器IP:/opt/home-service
 ```
 
 ## 3. 配置环境变量

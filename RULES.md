@@ -9,7 +9,7 @@
 
 ## 二、技术栈（不得擅自更换）
 
-- 后端：Java 21 + Spring Boot 4.1.11 + Maven + MySQL 8 + Spring Data JPA + Flyway + Spring Security + JWT + Jakarta Validation。
+- 后端：Java 21 + Spring Boot 4.1.3 + Maven + MySQL 8 + Spring Data JPA + Flyway + Spring Security + JWT + Jakarta Validation。
 - 前端：Vue 3 + Vite + Element Plus + Pinia + Vue Router + Axios。
 - 测试：JUnit 5 + MockMvc + JaCoCo。
 - 新增依赖或更换版本，须先在 `docs/02-架构.md` 登记并说明理由；未登记不得引入。
