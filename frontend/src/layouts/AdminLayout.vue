@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import {
   Grid,
   List,
@@ -35,6 +36,14 @@ const dateText = computed(() => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${weekdays[date.getDay()]}`
 })
 
+/** 菜单可见性：超管全部可见；普通管理员需持有对应权限点（任一满足即可） */
+function canAccess(menu) {
+  if (auth.role === 'SUPER_ADMIN') return true
+  if (!menu.permissions || menu.permissions.length === 0) return true
+  const granted = auth.user?.permissions ?? []
+  return menu.permissions.some((code) => granted.includes(code))
+}
+
 /** 菜单分组：业务运营、财务与数据、资源管理；系统管理仅超级管理员可见 */
 const groups = computed(() => {
   const list = [
@@ -45,26 +54,26 @@ const groups = computed(() => {
     {
       title: '业务运营',
       items: [
-        { path: '/admin/orders', label: '订单审核', icon: List },
-        { path: '/admin/complaints', label: '投诉工单', icon: ChatDotRound },
-        { path: '/admin/item-reviews', label: '服务项目审核', icon: Checked },
-        { path: '/admin/applications', label: '入驻申请', icon: Document },
+        { path: '/admin/orders', label: '订单审核', icon: List, permissions: ['order:view_all'] },
+        { path: '/admin/complaints', label: '投诉工单', icon: ChatDotRound, permissions: ['complaint:view'] },
+        { path: '/admin/item-reviews', label: '服务项目审核', icon: Checked, permissions: ['item:status'] },
+        { path: '/admin/applications', label: '入驻申请', icon: Document, permissions: ['staff_application:view'] },
       ],
     },
     {
       title: '财务与数据',
       items: [
         { path: '/admin/statistics', label: '数据统计', icon: DataAnalysis },
-        { path: '/admin/incomes', label: '结算明细', icon: Wallet },
+        { path: '/admin/incomes', label: '结算明细', icon: Wallet, permissions: ['order:view_all'] },
         { path: '/admin/platform-configs', label: '平台参数', icon: Setting },
       ],
     },
     {
       title: '资源管理',
       items: [
-        { path: '/admin/items', label: '服务项目', icon: Box },
-        { path: '/admin/staffs', label: '服务人员', icon: User },
-        { path: '/admin/staff-schedules', label: '排班管理', icon: Calendar },
+        { path: '/admin/items', label: '服务项目', icon: Box, permissions: ['item:create', 'item:update', 'item:status', 'item:delete'] },
+        { path: '/admin/staffs', label: '服务人员', icon: User, permissions: ['staff:manage'] },
+        { path: '/admin/staff-schedules', label: '排班管理', icon: Calendar, permissions: ['staff:manage'] },
       ],
     },
   ]
@@ -80,6 +89,8 @@ const groups = computed(() => {
     })
   }
   return list
+    .map((group) => ({ ...group, items: group.items.filter(canAccess) }))
+    .filter((group) => group.items.length > 0)
 })
 
 function toggle() {
@@ -95,7 +106,8 @@ function isActive(menu) {
 
 async function logout() {
   await auth.logout()
-  router.push('/login')
+  ElMessage.success('您已安全退出登录')
+  router.push('/login?logout=1')
 }
 
 onMounted(() => {

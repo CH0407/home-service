@@ -9,6 +9,10 @@ export function markAllRead() {
     return request.post('/v1/notifications/read-all')
 }
 
+export function markNotificationRead(id) {
+    return request.post(`/v1/notifications/${id}/read`)
+}
+
 export function countUnread() {
     return request.get('/v1/notifications/unread-count')
 }

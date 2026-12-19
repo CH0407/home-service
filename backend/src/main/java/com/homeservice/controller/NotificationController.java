@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -41,6 +42,12 @@ public class NotificationController {
     @PostMapping("/notifications/read-all")
     public ApiResponse<Void> markAllRead(@AuthenticationPrincipal AuthUser user) {
         notificationService.markAllRead(user.id());
+        return ApiResponse.ok();
+    }
+
+    @PostMapping("/notifications/{id}/read")
+    public ApiResponse<Void> markRead(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        notificationService.markRead(user.id(), id);
         return ApiResponse.ok();
     }
 }

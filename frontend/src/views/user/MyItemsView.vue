@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -15,10 +16,19 @@ import { ITEM_STATUS, UNITS } from '@/utils/constants'
 import { fenToYuan, yuanToFen } from '@/utils/format'
 
 /** 服务人员发布服务项目：草稿 → 提交审核 → 管理员审核，驳回后可修改再提交。 */
+const route = useRoute()
 const { rows, total, loading, query, load, search, reset, changePage } = useList(listMyItems, {
   keyword: '',
   status: '',
 })
+const highlightId = computed(() => {
+  const value = Number(route.query.id)
+  return Number.isInteger(value) && value > 0 ? value : null
+})
+
+function rowClassName({ row }) {
+  return row.id === highlightId.value ? 'row-highlight' : ''
+}
 
 const categories = ref([])
 const dialogVisible = ref(false)
@@ -130,6 +140,10 @@ const editable = (row) => row.status === 'DRAFT' || row.status === 'REJECTED'
 onMounted(async () => {
   await loadCategories()
   await load()
+  await nextTick()
+  if (highlightId.value) {
+    document.querySelector('.row-highlight')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
 })
 </script>
 
@@ -157,7 +171,7 @@ onMounted(async () => {
         </el-form-item>
       </el-form>
 
-      <el-table v-loading="loading" :data="rows" border>
+      <el-table v-loading="loading" :data="rows" border :row-class-name="rowClassName">
         <el-table-column prop="name" label="项目名称" min-width="160" />
         <el-table-column prop="category" label="分类" width="110" />
         <el-table-column label="单价" width="120">
@@ -251,5 +265,9 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   padding-top: 14px;
+}
+
+:deep(.row-highlight td) {
+  background: #fffbeb !important;
 }
 </style>

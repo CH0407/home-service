@@ -1,19 +1,44 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
+import { useAuthStore } from '@/stores/auth'
 import { myApplication } from '@/api/applications'
 import { APPLICATION_STATUS } from '@/utils/constants'
 import { formatDateTime } from '@/utils'
 
 /** 我的入驻申请：对应旧版 staff-application/my.html（状态横幅 + 最近详情 + 申请历史） */
+const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const loading = ref(false)
 const latest = ref(null)
 const history = ref([])
 
 const canApply = computed(() => !latest.value || latest.value.status === 'REJECTED')
+/** 审核通过但本地仍是客户身份：旧 Token 仍按 USER 鉴权，需要重新登录启用接单功能 */
+const needsRelogin = computed(() => latest.value?.status === 'APPROVED' && auth.role === 'USER')
+const highlightId = computed(() => {
+  const value = Number(route.query.id)
+  return Number.isInteger(value) && value > 0 ? value : null
+})
+
+function rowClassName({ row }) {
+  return row.id === highlightId.value ? 'row-highlight' : ''
+}
+
+function scrollToHighlight() {
+  if (!highlightId.value) return
+  document.querySelector('.row-highlight')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+
+async function relogin() {
+  await auth.logout()
+  ElMessage.success('接单功能已开通，请重新登录')
+  router.push({ name: 'login', query: { redirect: '/dashboard', upgraded: '1' } })
+}
 
 const banner = computed(() => {
   const status = latest.value?.status
@@ -37,7 +62,11 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await nextTick()
+  scrollToHighlight()
+})
 </script>
 
 <template>
@@ -51,6 +80,16 @@ onMounted(load)
     </PageHeader>
 
     <el-alert :title="banner.text" :type="banner.type" :closable="false" show-icon class="banner" />
+
+    <div v-if="needsRelogin" class="relogin">
+      <el-alert
+        type="warning"
+        :closable="false"
+        show-icon
+        title="接单功能已开通，当前登录仍为普通客户，请重新登录后启用服务人员功能"
+      />
+      <el-button type="primary" @click="relogin">重新登录</el-button>
+    </div>
 
     <el-card v-if="latest" shadow="never" class="card">
       <template #header>
@@ -76,7 +115,7 @@ onMounted(load)
     <el-card shadow="never" class="card">
       <template #header>申请历史</template>
       <el-empty v-if="history.length === 0" description="暂无申请记录" />
-      <el-table v-else :data="history" border size="small">
+      <el-table v-else :data="history" border size="small" :row-class-name="rowClassName">
         <el-table-column prop="serviceType" label="服务类型" width="130" />
         <el-table-column label="提交时间" width="180">
           <template #default="{ row }">{{ formatDateTime(row.submittedAt) }}</template>
@@ -109,5 +148,20 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   font-weight: 600;
+}
+
+.relogin {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.relogin .el-alert {
+  flex: 1;
+}
+
+:deep(.row-highlight td) {
+  background: #fffbeb !important;
 }
 </style>

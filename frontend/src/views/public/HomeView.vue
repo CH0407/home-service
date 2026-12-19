@@ -14,11 +14,13 @@ import {
 } from '@element-plus/icons-vue'
 import { listItems, listCategories } from '@/api/catalog'
 import { listStaff } from '@/api/staff'
+import { useAuthStore } from '@/stores/auth'
 import { fenToYuan } from '@/utils/format'
 import { categoryImage, SCORE_LEVEL } from '@/utils/constants'
 
 /** 公开首页：Hero / 服务保障 / 热门服务 / 服务团队 / 四步流程 / CTA */
 const router = useRouter()
+const auth = useAuthStore()
 const items = ref([])
 const categories = ref([])
 const staffList = ref([])
@@ -108,6 +110,11 @@ function goDetail(item) {
   router.push({ name: 'item-detail', params: { id: item.id } })
 }
 
+function goStaffDetail(staff) {
+  if (!staff?.id) return
+  router.push({ name: 'staff-detail', params: { id: staff.id } })
+}
+
 onMounted(load)
 </script>
 
@@ -128,7 +135,8 @@ onMounted(load)
             <el-button type="primary" class="btn-lg" @click="router.push('/items')">
               浏览服务项目<el-icon class="el-icon--right"><ArrowRight /></el-icon>
             </el-button>
-            <el-button class="btn-lg" @click="router.push('/register')">免费注册</el-button>
+            <el-button v-if="!auth.isLoggedIn" class="btn-lg" @click="router.push('/register')">免费注册</el-button>
+            <el-button v-else class="btn-lg" @click="router.push('/dashboard')">进入工作台</el-button>
           </div>
           <div class="hero-stats">
             <div v-for="stat in heroStats" :key="stat.label">
@@ -229,7 +237,7 @@ onMounted(load)
             </div>
             <div class="svc-foot">
               <span class="svc-price">{{ fenToYuan(item.priceFen) }}<small>/ {{ item.unit }}</small></span>
-              <el-button size="small" type="primary" @click.stop="goOrder(item)">立即预约</el-button>
+              <el-button size="small" type="primary" @click.stop="goOrder(item)">立即下单</el-button>
             </div>
           </div>
         </article>
@@ -251,7 +259,16 @@ onMounted(load)
 
       <el-empty v-if="topStaff.length === 0" description="暂无公开的服务人员" />
       <div v-else class="team-grid">
-        <div v-for="(staff, index) in topStaff" :key="staff.id" class="team-card">
+        <div
+          v-for="(staff, index) in topStaff"
+          :key="staff.id"
+          class="team-card"
+          role="link"
+          tabindex="0"
+          :aria-label="`查看 ${staff.name} 详情`"
+          @click="goStaffDetail(staff)"
+          @keyup.enter="goStaffDetail(staff)"
+        >
           <span class="team-avatar" :class="staffTone(index)">{{ (staff.name || 'U').slice(0, 1) }}</span>
           <p class="team-name">{{ staff.name }}</p>
           <p class="team-skill">{{ staff.serviceType }}</p>
@@ -301,7 +318,7 @@ onMounted(load)
         <p class="cta-sub">服务时间 08:00 - 21:00 · 客服热线 400-800-1234</p>
       </div>
       <div class="cta-actions">
-        <el-button class="cta-btn-primary" @click="router.push('/appointments/new')">立即预约</el-button>
+        <el-button class="cta-btn-primary" @click="router.push('/orders/new')">立即下单</el-button>
         <el-button class="cta-btn-ghost" @click="router.push('/items')">浏览服务项目</el-button>
       </div>
     </section>
@@ -738,12 +755,18 @@ onMounted(load)
   padding: 20px 16px 16px;
   box-shadow: var(--hs-shadow);
   text-align: center;
+  cursor: pointer;
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
 .team-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--hs-shadow-hover);
+}
+
+.team-card:focus-visible {
+  outline: 2px solid var(--hs-primary);
+  outline-offset: 2px;
 }
 
 .team-avatar {

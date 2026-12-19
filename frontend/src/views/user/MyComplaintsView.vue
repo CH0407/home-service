@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted } from 'vue'
+import { computed, nextTick, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
@@ -8,7 +9,16 @@ import { COMPENSATION_TYPE, COMPLAINT_STATUS, COMPLAINT_TYPE } from '@/utils/con
 import { fenToYuan, formatDateTime } from '@/utils'
 
 /** 我的投诉：客户查看自己提交的售后投诉与客服给出的解决方案、补偿方式。 */
+const route = useRoute()
 const { rows, total, loading, query, load, changePage } = useList(listMyComplaints, {})
+const highlightId = computed(() => {
+  const value = Number(route.query.id)
+  return Number.isInteger(value) && value > 0 ? value : null
+})
+
+function rowClassName({ row }) {
+  return row.id === highlightId.value ? 'row-highlight' : ''
+}
 
 function compensationText(row) {
   const label = COMPENSATION_TYPE[row.compensationType] || row.compensationType
@@ -16,7 +26,13 @@ function compensationText(row) {
   return `${label} ${fenToYuan(row.compensationAmountFen)} 元`
 }
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  await nextTick()
+  if (highlightId.value) {
+    document.querySelector('.row-highlight')?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+})
 </script>
 
 <template>
@@ -27,7 +43,7 @@ onMounted(load)
     />
 
     <el-card shadow="never" class="card">
-      <el-table v-loading="loading" :data="rows" border>
+      <el-table v-loading="loading" :data="rows" border :row-class-name="rowClassName">
         <el-table-column prop="orderNo" label="订单号" min-width="160" />
         <el-table-column label="投诉类型" width="110">
           <template #default="{ row }">{{ COMPLAINT_TYPE[row.type] || row.type }}</template>
@@ -94,5 +110,9 @@ onMounted(load)
   display: flex;
   justify-content: flex-end;
   padding-top: 14px;
+}
+
+:deep(.row-highlight td) {
+  background: #fffbeb !important;
 }
 </style>

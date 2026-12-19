@@ -11,6 +11,7 @@ import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffApplication;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.ApplicationStatus;
+import com.homeservice.entity.enums.NotificationRelatedType;
 import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.StaffStatus;
 import com.homeservice.entity.enums.UserRole;
@@ -177,7 +178,8 @@ public class StaffApplicationService {
         userRepository.findById(application.getUserId()).ifPresent(user -> upgradeToStaff(user));
 
         notificationService.send(application.getUserId(), "入驻申请审核通过",
-                "恭喜！你的入驻申请已通过审核，现已获得接单能力。", NotificationType.AUDIT);
+                "恭喜！你的入驻申请已通过审核，现已获得接单能力。", NotificationType.AUDIT,
+                NotificationRelatedType.APPLICATION, application.getId());
         auditLogService.record(operator, "STAFF", "AUDIT", "STAFF_APPLICATION", application.getId(),
                 "审核通过");
     }
@@ -193,7 +195,8 @@ public class StaffApplicationService {
         applicationRepository.save(application);
 
         notificationService.send(application.getUserId(), "入驻申请未通过",
-                "你的入驻申请未通过审核：" + note, NotificationType.AUDIT);
+                "你的入驻申请未通过审核：" + note, NotificationType.AUDIT,
+                NotificationRelatedType.APPLICATION, application.getId());
         auditLogService.record(operator, "STAFF", "AUDIT", "STAFF_APPLICATION", application.getId(),
                 "审核驳回：" + note);
     }

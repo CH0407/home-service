@@ -8,6 +8,8 @@ import com.homeservice.dto.response.ItemResponse;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.enums.NotificationRelatedType;
+import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.ServiceCategoryRepository;
@@ -48,6 +50,7 @@ public class ItemWorkflowService {
     private final StaffRepository staffRepository;
     private final ItemStatusMachine statusMachine;
     private final AuditLogService auditLogService;
+    private final NotificationService notificationService;
 
     /** 服务人员新建草稿。 */
     @Transactional
@@ -124,6 +127,8 @@ public class ItemWorkflowService {
         item.setReviewedBy(operator.id());
         ServiceItem saved = itemRepository.save(item);
         auditLogService.record(operator, "ITEM", "AUDIT", TARGET_TYPE, id, "审核通过");
+        notifyOwner(saved, "服务项目审核通过",
+                "你提交的服务项目「" + saved.getName() + "」已通过审核并上架。");
         log.info("item approved: itemId={}, operatorId={}", id, operator.id());
         return ItemResponse.from(saved, categoryName(saved.getCategoryId()));
     }
@@ -138,8 +143,20 @@ public class ItemWorkflowService {
         item.setReviewedBy(operator.id());
         ServiceItem saved = itemRepository.save(item);
         auditLogService.record(operator, "ITEM", "AUDIT", TARGET_TYPE, id, "审核驳回：" + reason.trim());
+        notifyOwner(saved, "服务项目审核未通过",
+                "你提交的服务项目「" + saved.getName() + "」未通过审核：" + reason.trim());
         log.info("item rejected: itemId={}, operatorId={}", id, operator.id());
         return ItemResponse.from(saved, categoryName(saved.getCategoryId()));
+    }
+
+    /** 审核结果通知项目所属服务人员（仅服务人员提交的项目有归属人）。 */
+    private void notifyOwner(ServiceItem item, String title, String content) {
+        if (item.getOwnerStaffId() == null) {
+            return;
+        }
+        staffRepository.findById(item.getOwnerStaffId()).ifPresent(staff ->
+                notificationService.send(staff.getUserId(), title, content,
+                        NotificationType.AUDIT, NotificationRelatedType.SERVICE_ITEM, item.getId()));
     }
 
     private Staff requireStaff(AuthUser operator) {

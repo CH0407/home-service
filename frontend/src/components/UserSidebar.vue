@@ -38,7 +38,7 @@ const groups = computed(() => {
       {
         title: '接单履约',
         items: [
-          { path: '/orders', label: '订单管理', icon: List, orderBadge: true },
+          { path: '/orders', to: '/orders?status=PENDING_CONFIRM', label: '订单管理', icon: List, orderBadge: true },
           { path: '/my-schedule', label: '我的排班', icon: Calendar },
           { path: '/my-items', label: '我的服务项目', icon: Box },
           { path: '/my-incomes', label: '我的收入', icon: Wallet },
@@ -49,6 +49,7 @@ const groups = computed(() => {
         title: '其他',
         items: [
           { path: '/appointments', label: '预约管理', icon: Calendar },
+          { path: '/my-complaints', label: '我的投诉', icon: ChatDotRound },
           { path: '/addresses', label: '地址簿', icon: Location },
           { path: '/notifications', label: '消息通知', icon: Bell, notifyBadge: true },
           { path: '/my-application', label: '我的入驻申请', icon: Document },
@@ -116,7 +117,7 @@ onMounted(async () => {
         <RouterLink
           v-for="item in group.items"
           :key="item.path"
-          :to="item.path"
+          :to="item.to || item.path"
           class="sidebar__item"
           :class="{ 'is-active': isActive(item) }"
         >

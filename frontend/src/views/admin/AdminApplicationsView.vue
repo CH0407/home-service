@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
@@ -54,7 +54,12 @@ async function runBatch(action) {
   load()
 }
 
-onMounted(load)
+/** 进详情时携带当前状态筛选，审核返回后仍停留在同一筛选视图 */
+function goDetail(row) {
+  const query = query.status ? { status: query.status } : {}
+  router.push({ path: `/admin/applications/${row.id}`, query })
+}
+
 </script>
 
 <template>
@@ -104,7 +109,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="操作" width="100" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="router.push(`/admin/applications/${row.id}`)">详情</el-button>
+            <el-button link type="primary" @click="goDetail(row)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>

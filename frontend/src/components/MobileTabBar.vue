@@ -54,6 +54,7 @@ const moreItems = computed(() => {
       { path: '/my-items', label: '服务项目', icon: Box, tone: 'ico-blue' },
       { path: '/my-incomes', label: '我的收入', icon: Wallet, tone: 'ico-green' },
       { path: '/my-credit', label: '我的信用', icon: Medal, tone: 'ico-amber' },
+      { path: '/my-complaints', label: '我的投诉', icon: ChatDotRound, tone: 'ico-amber' },
       ...common,
     ]
   }

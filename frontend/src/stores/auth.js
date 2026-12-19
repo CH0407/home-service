@@ -14,6 +14,11 @@ export const useAuthStore = defineStore('auth', () => {
     const isLoggedIn = computed(() => Boolean(token.value))
     const role = computed(() => user.value?.role || '')
     const isAdmin = computed(() => role.value === 'ADMIN' || role.value === 'SUPER_ADMIN')
+    /** 默认首页：游客回公开首页，管理员回管理端，其他已登录用户回工作台 */
+    const homePath = computed(() => {
+        if (!isLoggedIn.value) return '/'
+        return isAdmin.value ? '/admin' : '/dashboard'
+    })
     const displayName = computed(
         () => user.value?.nickname || user.value?.username || user.value?.phone || '未登录',
     )
@@ -82,6 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
         isLoggedIn,
         role,
         isAdmin,
+        homePath,
         displayName,
         avatarLetter,
         login,

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
@@ -20,7 +20,7 @@ import {
 import { createComplaint } from '@/api/complaints'
 import { uploadImage } from '@/api/upload'
 import { ORDER_STATUS, PAYMENT_CHANNEL, COMPLAINT_TYPE } from '@/utils/constants'
-import { fenToYuan, formatDateTime } from '@/utils'
+import { complaintDetailRoute, fenToYuan, formatDateTime } from '@/utils'
 
 /** 订单列表：客户看自己下的单，服务人员看指派给自己的单，操作按钮按角色收敛。 */
 const route = useRoute()
@@ -28,13 +28,29 @@ const router = useRouter()
 const auth = useAuthStore()
 const isStaff = computed(() => auth.role === 'STAFF')
 const isCustomer = computed(() => auth.role === 'USER')
-const side = computed(() => (isStaff.value ? 'staff' : 'customer'))
-const description = computed(() => (isStaff.value
-  ? '这里只显示指派给你的订单：确认接单后上门服务，完成后系统按 T+1 生成结算明细'
-  : '先接单后支付：已确认订单支付成功仍在「已确认」，服务完成后变「已完成」'))
+/** 服务人员默认接单视角，可通过 ?side=customer 切换到客户视角 */
+const staffSide = ref(route.query.side === 'customer' ? 'customer' : 'staff')
+const side = computed(() => (isStaff.value ? staffSide.value : 'customer'))
+const customerView = computed(() => isCustomer.value || (isStaff.value && staffSide.value === 'customer'))
+/** 服务人员接单视角：接单/拒单/开始服务等履约操作仅在该视角下展示 */
+const staffView = computed(() => isStaff.value && staffSide.value === 'staff')
+const canCreate = computed(() => customerView.value)
+const description = computed(() => {
+  if (isStaff.value && staffSide.value === 'staff') {
+    return '这里只显示指派给你的订单：确认接单后上门服务，完成后系统按 T+1 生成结算明细'
+  }
+  if (isStaff.value) {
+    return '这里显示你作为客户下的订单：支持支付、改约、取消、评价与投诉'
+  }
+  return '先接单后支付：已确认订单支付成功仍在「已确认」，服务完成后变「已完成」'
+})
+/** 订单状态筛选值归一化：非法状态按「全部」处理 */
+function normalizeStatus(value) {
+  return typeof value === 'string' && ORDER_STATUS[value] ? value : ''
+}
+
 // 支持工作台带状态直达（如「去支付」跳转 ?status=CONFIRMED）
-const initialStatus =
-  typeof route.query.status === 'string' && ORDER_STATUS[route.query.status] ? route.query.status : ''
+const initialStatus = normalizeStatus(route.query.status)
 const { rows, total, loading, query, load, search, reset, changePage } = useList(
   (params) => listOrders({ ...params, side: side.value }),
   {
@@ -42,6 +58,37 @@ const { rows, total, loading, query, load, search, reset, changePage } = useList
     status: initialStatus,
     startDate: '',
     endDate: '',
+  },
+)
+
+function switchSide(next) {
+  if (!isStaff.value || next === staffSide.value) return
+  router.replace({ path: '/orders', query: next === 'customer' ? { side: 'customer' } : {} })
+}
+
+watch(
+  () => route.query.side,
+  (value) => {
+    if (!isStaff.value) return
+    const next = value === 'customer' ? 'customer' : 'staff'
+    if (next === staffSide.value) return
+    staffSide.value = next
+    query.page = 1
+    load()
+  },
+)
+
+// 从工作台、侧栏带状态/关键词跳入时同步筛选条件并重查，避免沿用上次残留条件
+watch(
+  () => [route.query.status, route.query.keyword],
+  ([status, keyword]) => {
+    const nextStatus = normalizeStatus(status)
+    const nextKeyword = typeof keyword === 'string' ? keyword : ''
+    if (query.status === nextStatus && query.keyword === nextKeyword) return
+    query.status = nextStatus
+    query.keyword = nextKeyword
+    query.page = 1
+    load()
   },
 )
 
@@ -177,14 +224,19 @@ async function submitComplaint() {
   }
   complaining.value = true
   try {
-    await createComplaint(complaintTarget.value.id, {
+    const complaint = await createComplaint(complaintTarget.value.id, {
       type: complaintForm.type,
       description: complaintForm.description.trim(),
       images: complaintImages.value,
     })
     ElMessage.success('投诉已提交，客服会在 24 小时内联系您')
     complaintVisible.value = false
-    load()
+    // 提交成功直达「我的投诉」并高亮新工单
+    if (complaint?.id) {
+      router.push(complaintDetailRoute(complaint.id))
+    } else {
+      load()
+    }
   } catch {
     // 错误已由请求拦截器提示
   } finally {
@@ -254,7 +306,11 @@ onMounted(load)
   <div>
     <PageHeader title="订单管理" :description="description">
       <template #actions>
-        <el-button v-if="isCustomer" type="primary" @click="router.push('/orders/new')">新建订单</el-button>
+        <el-radio-group v-if="isStaff" :model-value="staffSide" @change="switchSide">
+          <el-radio-button value="staff">接单订单</el-radio-button>
+          <el-radio-button value="customer">我的订单</el-radio-button>
+        </el-radio-group>
+        <el-button v-if="canCreate" type="primary" @click="router.push('/orders/new')">新建订单</el-button>
       </template>
     </PageHeader>
 
@@ -280,6 +336,11 @@ onMounted(load)
       </el-form>
 
       <el-table v-loading="loading" :data="rows" border>
+        <template #empty>
+          <el-empty :description="customerView ? '暂无订单' : '暂无指派订单'">
+            <el-button v-if="customerView" type="primary" @click="router.push('/orders/new')">新建订单</el-button>
+          </el-empty>
+        </template>
         <el-table-column prop="orderNo" label="订单号" min-width="150" />
         <el-table-column prop="contactName" label="客户" width="100" />
         <el-table-column prop="itemNameSnapshot" label="服务项目" min-width="130" />
@@ -296,33 +357,34 @@ onMounted(load)
         <el-table-column label="状态" width="95">
           <template #default="{ row }"><StatusTag :dict="ORDER_STATUS" :code="row.status" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="300">
+        <el-table-column label="操作" width="350">
           <template #default="{ row }">
+            <el-button link type="primary" @click="router.push(`/orders/${row.id}`)">详情</el-button>
             <el-button
-              v-if="isCustomer && ['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
+              v-if="customerView && ['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
               link
               type="primary"
               @click="router.push(`/orders/${row.id}/edit`)"
             >
               改约
             </el-button>
-            <el-button v-if="isStaff && row.status === 'PENDING_CONFIRM'" link @click="confirm(row)">确认接单</el-button>
-            <el-button v-if="isStaff && row.status === 'PENDING_CONFIRM'" link type="danger" @click="reject(row)">拒单</el-button>
-            <el-button v-if="isCustomer && row.status === 'CONFIRMED'" link @click="openPay(row)">支付</el-button>
-            <el-button v-if="isStaff && row.status === 'CONFIRMED'" link type="primary" @click="openStart(row)">
+            <el-button v-if="staffView && row.status === 'PENDING_CONFIRM'" link @click="confirm(row)">确认接单</el-button>
+            <el-button v-if="staffView && row.status === 'PENDING_CONFIRM'" link type="danger" @click="reject(row)">拒单</el-button>
+            <el-button v-if="customerView && row.status === 'CONFIRMED'" link @click="openPay(row)">支付</el-button>
+            <el-button v-if="staffView && row.status === 'CONFIRMED'" link type="primary" @click="openStart(row)">
               开始服务
             </el-button>
             <el-button
-              v-if="row.status === 'IN_SERVICE' && (isCustomer || isStaff)"
+              v-if="row.status === 'IN_SERVICE' && (customerView || staffView)"
               link
               type="success"
               @click="complete(row)"
             >
               完成
             </el-button>
-            <el-button v-if="isCustomer && row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
+            <el-button v-if="customerView && row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
             <el-button
-              v-if="isCustomer && ['COMPLETED', 'CANCELLED'].includes(row.status)"
+              v-if="customerView && ['COMPLETED', 'CANCELLED'].includes(row.status)"
               link
               type="danger"
               @click="openComplaint(row)"
@@ -330,7 +392,7 @@ onMounted(load)
               投诉
             </el-button>
             <el-button
-              v-if="isCustomer && ['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
+              v-if="customerView && ['PENDING_CONFIRM', 'CONFIRMED'].includes(row.status)"
               link
               type="warning"
               @click="cancel(row)"

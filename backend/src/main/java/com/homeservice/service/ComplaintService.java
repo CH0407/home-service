@@ -11,6 +11,7 @@ import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.enums.CompensationType;
 import com.homeservice.entity.enums.ComplaintStatus;
+import com.homeservice.entity.enums.NotificationRelatedType;
 import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.PaymentStatus;
@@ -95,7 +96,7 @@ public class ComplaintService {
 
         notificationService.send(operator.id(), "投诉已提交",
                 "订单 " + order.getOrderNo() + " 的投诉已受理，客服会在 24 小时内联系您。",
-                NotificationType.ORDER);
+                NotificationType.ORDER, NotificationRelatedType.COMPLAINT, saved.getId());
         return toResponse(saved, order);
     }
 
@@ -150,7 +151,7 @@ public class ComplaintService {
         notificationService.send(saved.getUserId(), "投诉处理进展",
                 "订单投诉已更新为「" + statusText(saved.getStatus()) + "」：" + saved.getSolution()
                         + "（补偿：" + compensation + "）",
-                NotificationType.ORDER);
+                NotificationType.ORDER, NotificationRelatedType.COMPLAINT, saved.getId());
         ServiceOrder order = orderRepository.findById(saved.getOrderId()).orElse(null);
         return toResponse(saved, order);
     }

@@ -22,6 +22,11 @@ const detail = ref(null)
 const logs = ref([])
 
 const isPending = computed(() => detail.value?.status === 'PENDING')
+/** 返回列表时保留来源筛选条件（如 status=PENDING） */
+const backTarget = computed(() => ({
+  path: '/admin/applications',
+  query: route.query.status ? { status: route.query.status } : {},
+}))
 /** 审核日志属治理类数据：仅超级管理员或持有 audit:view 的账号可查看 */
 const canViewLogs = computed(() => auth.role === 'SUPER_ADMIN'
   || (auth.user?.permissions ?? []).includes('audit:view'))
@@ -53,7 +58,7 @@ async function approve() {
   try {
     await approveApplication(route.params.id, note.value)
     ElMessage.success('已通过审核')
-    router.push('/admin/applications')
+    router.push(backTarget.value)
   } catch {
     // 错误已提示
   } finally {
@@ -70,7 +75,7 @@ async function reject() {
   try {
     await rejectApplication(route.params.id, note.value.trim())
     ElMessage.success('已驳回')
-    router.push('/admin/applications')
+    router.push(backTarget.value)
   } catch {
     // 错误已提示
   } finally {
@@ -85,7 +90,7 @@ onMounted(load)
   <div v-loading="loading">
     <PageHeader title="申请详情" description="核验身份、技能与资质后作出审核决定">
       <template #actions>
-        <el-button @click="router.push('/admin/applications')">返回列表</el-button>
+        <el-button @click="router.push(backTarget)">返回列表</el-button>
       </template>
     </PageHeader>
 

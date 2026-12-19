@@ -13,4 +13,22 @@ export function nowText() {
   return new Date().toLocaleString('zh-CN', { hour12: false })
 }
 
+/** 仅接受站内绝对路径，避免开放重定向；非法值返回空字符串 */
+export function safeInternalPath(path) {
+  if (typeof path !== 'string') return ''
+  if (!path.startsWith('/') || path.startsWith('//')) return ''
+  return path
+}
+
+/** 解析 query 中的正整数 ID（如 staffId），非法返回 null */
+export function parsePositiveId(value) {
+  const id = Number(value)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+/** 投诉提交成功后的直达定位：跳转「我的投诉」并高亮指定工单 */
+export function complaintDetailRoute(id) {
+  return id ? { path: '/my-complaints', query: { id } } : '/my-complaints'
+}
+
 export { fenToYuan, yuanToFen, statusText, statusType } from './format'

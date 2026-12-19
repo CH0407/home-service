@@ -12,6 +12,7 @@ import com.homeservice.entity.OrderRefund;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.enums.NotificationRelatedType;
 import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderAction;
@@ -158,6 +159,16 @@ public class ServiceOrderService {
         ServiceOrder saved = orderRepository.save(order);
         writeLog(saved, OrderAction.CREATE, null, OrderStatus.PENDING_CONFIRM,
                 OperatorType.USER, userId, null);
+        if (staff != null) {
+            // 订单已指派服务人员：通知该人员账号及时确认接单；通知异常不影响订单创建事务
+            try {
+                notificationService.send(staff.getUserId(), "您有新的待确认订单",
+                        "订单 " + saved.getOrderNo() + " 已指派给您，请尽快确认接单",
+                        NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId());
+            } catch (Exception ex) {
+                log.warn("订单 {} 指派通知发送失败：{}", saved.getOrderNo(), ex.getMessage());
+            }
+        }
         return OrderResponse.from(saved, staff == null ? null : staff.getName());
     }
 
@@ -231,7 +242,8 @@ public class ServiceOrderService {
         log.info("order confirmed: orderId={}, orderNo={}, operatorId={}",
                 saved.getId(), saved.getOrderNo(), operator.id());
         notificationService.send(saved.getUserId(), "订单已确认",
-                "订单 " + saved.getOrderNo() + " 已确认，请按时在家等候。", NotificationType.ORDER);
+                "订单 " + saved.getOrderNo() + " 已确认，请按时在家等候。", NotificationType.ORDER,
+                NotificationRelatedType.ORDER, saved.getId());
         return OrderResponse.from(saved, staff == null ? null : staff.getName());
     }
 
@@ -254,7 +266,8 @@ public class ServiceOrderService {
         log.info("order rejected: orderId={}, orderNo={}, operatorId={}",
                 saved.getId(), saved.getOrderNo(), operator.id());
         notificationService.send(saved.getUserId(), "订单已拒绝",
-                "订单 " + saved.getOrderNo() + " 已被拒绝：" + trimmed, NotificationType.ORDER);
+                "订单 " + saved.getOrderNo() + " 已被拒绝：" + trimmed, NotificationType.ORDER,
+                NotificationRelatedType.ORDER, saved.getId());
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
     }
 
@@ -288,7 +301,8 @@ public class ServiceOrderService {
         String message = refunded > 0
                 ? "订单 " + saved.getOrderNo() + " 已取消，退款 " + fenToYuan(refunded) + " 元将原路退回。"
                 : "订单 " + saved.getOrderNo() + " 已取消。";
-        notificationService.send(saved.getUserId(), "订单已取消", message, NotificationType.ORDER);
+        notificationService.send(saved.getUserId(), "订单已取消", message, NotificationType.ORDER,
+                NotificationRelatedType.ORDER, saved.getId());
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
     }
 
@@ -311,7 +325,8 @@ public class ServiceOrderService {
         log.info("order started: orderId={}, orderNo={}, photos={}, operatorId={}",
                 saved.getId(), saved.getOrderNo(), normalized.size(), operator.id());
         notificationService.send(saved.getUserId(), "服务已开始",
-                "订单 " + saved.getOrderNo() + " 的服务人员已到达现场并开始服务。", NotificationType.ORDER);
+                "订单 " + saved.getOrderNo() + " 的服务人员已到达现场并开始服务。", NotificationType.ORDER,
+                NotificationRelatedType.ORDER, saved.getId());
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
     }
 
@@ -361,7 +376,8 @@ public class ServiceOrderService {
         log.info("order completed: orderId={}, orderNo={}, operatorId={}",
                 saved.getId(), saved.getOrderNo(), operator.id());
         notificationService.send(saved.getUserId(), "订单已完成",
-                "订单 " + saved.getOrderNo() + " 已完成，感谢使用。", NotificationType.ORDER);
+                "订单 " + saved.getOrderNo() + " 已完成，感谢使用。", NotificationType.ORDER,
+                NotificationRelatedType.ORDER, saved.getId());
         // 订单完成影响成交数与取消率，触发对应服务人员评分重算。
         if (saved.getStaffId() != null) {
             staffRepository.findById(saved.getStaffId())
@@ -388,7 +404,8 @@ public class ServiceOrderService {
             writeLog(candidate, OrderAction.CANCEL, OrderStatus.PENDING_CONFIRM, OrderStatus.CANCELLED,
                     OperatorType.SYSTEM, null, TIMEOUT_CANCEL_REASON);
             notificationService.send(candidate.getUserId(), "订单已自动取消",
-                    "订单 " + candidate.getOrderNo() + " 超过 48 小时未确认，已自动取消。", NotificationType.ORDER);
+                    "订单 " + candidate.getOrderNo() + " 超过 48 小时未确认，已自动取消。", NotificationType.ORDER,
+                    NotificationRelatedType.ORDER, candidate.getId());
             cancelled++;
         }
         return cancelled;
@@ -425,7 +442,8 @@ public class ServiceOrderService {
         ServiceOrder saved = saveGuardingSlot(order);
         writeRescheduleLog(saved, oldStart, newStart, operator.id());
         notificationService.send(saved.getUserId(), "改约提醒",
-                "订单 " + saved.getOrderNo() + " 的上门时间已调整。", NotificationType.RESCHEDULE);
+                "订单 " + saved.getOrderNo() + " 的上门时间已调整。", NotificationType.RESCHEDULE,
+                NotificationRelatedType.ORDER, saved.getId());
         return OrderResponse.from(saved, staffName(saved.getStaffId()));
     }
 
@@ -566,7 +584,7 @@ public class ServiceOrderService {
                     other.getCancelReason());
             notificationService.send(other.getUserId(), "订单已自动取消",
                     "订单 " + other.getOrderNo() + " 因该时段已被其他订单占用，已自动取消。",
-                    NotificationType.ORDER);
+                    NotificationType.ORDER, NotificationRelatedType.ORDER, other.getId());
         }
     }
 

@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  ArrowRight,
   Box,
   Brush,
   Female,
@@ -119,6 +120,11 @@ function selectSort(value) {
   search()
 }
 
+function goDetail(row) {
+  if (!row?.id) return
+  router.push({ name: 'staff-detail', params: { id: row.id } })
+}
+
 async function remove(row) {
   await ElMessageBox.confirm(`确认删除人员「${row.name}」？`, '删除确认', { type: 'warning' })
   await deleteStaff(row.id)
@@ -177,9 +183,23 @@ onMounted(load)
         <el-table-column label="状态" width="100">
           <template #default="{ row }"><StatusTag :dict="STAFF_STATUS" :code="row.status" /></template>
         </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="router.push(`/admin/staffs/${row.id}/edit`)">编辑</el-button>
+            <el-button
+              link
+              type="primary"
+              @click="router.push({ path: '/admin/staff-schedules', query: { staffId: row.id } })"
+            >
+              排班
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              @click="router.push({ path: '/admin/incomes', query: { staffId: row.id } })"
+            >
+              结算
+            </el-button>
             <el-button link type="danger" @click="remove(row)">删除</el-button>
           </template>
         </el-table-column>
@@ -255,7 +275,16 @@ onMounted(load)
     <div v-loading="loading" class="vis-body">
       <el-empty v-if="!loading && cardRows.length === 0" description="暂无符合条件的服务人员" />
       <div v-else class="vis-grid">
-        <article v-for="row in cardRows" :key="row.id" class="vis-card staff-card">
+        <article
+          v-for="row in cardRows"
+          :key="row.id"
+          class="vis-card staff-card"
+          role="link"
+          tabindex="0"
+          :aria-label="`查看 ${row.name} 详情`"
+          @click="goDetail(row)"
+          @keyup.enter="goDetail(row)"
+        >
           <div class="staff-head">
             <span class="vis-avatar" :class="`vis-avatar--${row.avatarTone}`">{{ row.avatarText }}</span>
             <div class="staff-head__main">
@@ -313,6 +342,12 @@ onMounted(load)
               <b>{{ row.yearsOfExperience ?? 0 }} 年</b>
             </div>
           </div>
+
+          <div class="staff-foot">
+            <span class="staff-detail-link">
+              查看详情<el-icon><ArrowRight /></el-icon>
+            </span>
+          </div>
         </article>
       </div>
     </div>
@@ -345,6 +380,37 @@ onMounted(load)
 .staff-card {
   padding: 18px;
   gap: 12px;
+  cursor: pointer;
+}
+
+.staff-card:focus-visible {
+  outline: 2px solid var(--hs-primary);
+  outline-offset: 2px;
+}
+
+.staff-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -4px;
+}
+
+.staff-detail-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hs-primary);
+  white-space: nowrap;
+}
+
+.staff-detail-link .el-icon {
+  font-size: 12px;
+  transition: transform 0.18s ease;
+}
+
+.staff-card:hover .staff-detail-link .el-icon {
+  transform: translateX(2px);
 }
 
 .staff-head {

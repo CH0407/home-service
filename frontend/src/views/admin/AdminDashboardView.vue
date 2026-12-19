@@ -31,6 +31,31 @@ const router = useRouter()
 const auth = useAuthStore()
 const isSuperAdmin = computed(() => auth.role === 'SUPER_ADMIN')
 
+/** 普通管理员按已授权限点降级加载概览各区块，避免无权限接口返回 403 */
+const grantedPermissions = computed(() => auth.user?.permissions ?? [])
+function hasPermission(...codes) {
+  if (isSuperAdmin.value) return true
+  if (!codes.length) return true
+  return codes.some((code) => grantedPermissions.value.includes(code))
+}
+const canApplications = computed(() => hasPermission('staff_application:view'))
+const canComplaints = computed(() => hasPermission('complaint:view'))
+const canOrders = computed(() => hasPermission('order:view_all'))
+const canIncomes = computed(() => hasPermission('order:view_all'))
+const canStaffManage = computed(() => hasPermission('staff:manage'))
+
+/** 运营概览各入口跳转目标统一收口，避免多处硬编码同一路由 */
+const ADMIN_TARGETS = {
+  applicationsPending: { path: '/admin/applications', query: { status: 'PENDING' } },
+  applications: { path: '/admin/applications' },
+  complaints: { path: '/admin/complaints' },
+  orders: { path: '/admin/orders' },
+  incomes: { path: '/admin/incomes' },
+  staffSchedules: { path: '/admin/staff-schedules' },
+  platformConfigs: { path: '/admin/platform-configs' },
+  logs: { path: '/admin/logs' },
+}
+
 const loading = ref(false)
 const activeTab = ref('applications')
 
@@ -58,27 +83,61 @@ const recentLogs = ref([])
 const maxTrend = computed(() => Math.max(1, ...trend.value.map((day) => day.count)))
 const maxCount = computed(() => Math.max(1, counts.pending, counts.approved, counts.rejected))
 
+const availableTabs = computed(() => [
+  { key: 'applications', label: '入驻申请', allowed: canApplications.value },
+  { key: 'complaints', label: '投诉工单', allowed: canComplaints.value },
+  { key: 'orders', label: '待确认订单', allowed: canOrders.value },
+].filter((tab) => tab.allowed))
+
+function tabTotal(key) {
+  if (key === 'applications') return todo.applications.total
+  if (key === 'complaints') return todo.complaints.total
+  return todo.orders.total
+}
+
+/** KPI 卡点击直达对应列表：无权限时目标为空，不响应 */
+const kpiTargets = computed(() => ({
+  applications: canApplications.value ? ADMIN_TARGETS.applicationsPending : null,
+  complaints: canComplaints.value ? ADMIN_TARGETS.complaints : null,
+  orders: canOrders.value ? ADMIN_TARGETS.orders : null,
+  incomes: canIncomes.value ? ADMIN_TARGETS.incomes : null,
+}))
+
+function goKpi(target) {
+  if (!target) return
+  router.push(target)
+}
+
 const viewAllTarget = computed(() => {
-  if (activeTab.value === 'complaints') return { path: '/admin/complaints' }
-  if (activeTab.value === 'orders') return { path: '/admin/orders' }
-  return { path: '/admin/applications', query: { status: 'PENDING' } }
+  if (activeTab.value === 'complaints') return ADMIN_TARGETS.complaints
+  if (activeTab.value === 'orders') return ADMIN_TARGETS.orders
+  return ADMIN_TARGETS.applicationsPending
 })
 
 const quickActions = computed(() => {
-  const actions = [
-    {
-      label: '审核入驻申请',
-      tone: 'ico-amber',
-      icon: Document,
-      target: { path: '/admin/applications', query: { status: 'PENDING' } },
-    },
-    { label: '处理投诉工单', tone: 'ico-red', icon: ChatDotRound, target: { path: '/admin/complaints' } },
-    { label: '排班管理', tone: 'ico-blue', icon: Calendar, target: { path: '/admin/staff-schedules' } },
-    { label: '平台参数', tone: 'ico-teal', icon: Setting, target: { path: '/admin/platform-configs' } },
-    { label: '申请列表', tone: 'ico-violet', icon: Checked, target: { path: '/admin/applications' } },
-  ]
+  const actions = []
+  if (canApplications.value) {
+    actions.push(
+      {
+        label: '审核入驻申请',
+        tone: 'ico-amber',
+        icon: Document,
+        target: ADMIN_TARGETS.applicationsPending,
+      },
+    )
+  }
+  if (canComplaints.value) {
+    actions.push({ label: '处理投诉工单', tone: 'ico-red', icon: ChatDotRound, target: ADMIN_TARGETS.complaints })
+  }
+  if (canStaffManage.value) {
+    actions.push({ label: '排班管理', tone: 'ico-blue', icon: Calendar, target: ADMIN_TARGETS.staffSchedules })
+  }
+  actions.push({ label: '平台参数', tone: 'ico-teal', icon: Setting, target: ADMIN_TARGETS.platformConfigs })
+  if (canApplications.value) {
+    actions.push({ label: '申请列表', tone: 'ico-violet', icon: Checked, target: ADMIN_TARGETS.applications })
+  }
   if (isSuperAdmin.value) {
-    actions.push({ label: '审核日志', tone: 'ico-blue', icon: Memo, target: { path: '/admin/logs' } })
+    actions.push({ label: '审核日志', tone: 'ico-blue', icon: Memo, target: ADMIN_TARGETS.logs })
   }
   return actions
 })
@@ -127,19 +186,22 @@ function percent(count) {
 async function load() {
   loading.value = true
   try {
+    if (availableTabs.value.length > 0 && !availableTabs.value.some((tab) => tab.key === activeTab.value)) {
+      activeTab.value = availableTabs.value[0].key
+    }
     const logRequest = isSuperAdmin.value
       ? safe(listAuditLogs({ page: 1, pageSize: 5 }))
       : Promise.resolve(null)
     const [aPending, aApproved, aRejected, cPending, oPending, incomesPage, completedPage, recentPage, logPage] =
       await Promise.all([
-        safe(listApplications({ status: 'PENDING', page: 1, pageSize: 4 })),
-        safe(listApplications({ status: 'APPROVED', page: 1, pageSize: 1 })),
-        safe(listApplications({ status: 'REJECTED', page: 1, pageSize: 1 })),
-        safe(listAdminComplaints({ status: 'PENDING', page: 1, pageSize: 4 })),
-        safe(listAllOrders({ status: 'PENDING_CONFIRM', page: 1, pageSize: 4 })),
-        safe(listAdminIncomes({ page: 1, pageSize: 50 })),
-        safe(listAllOrders({ status: 'COMPLETED', page: 1, pageSize: 50 })),
-        safe(listAllOrders({ page: 1, pageSize: 50 })),
+        canApplications.value ? safe(listApplications({ status: 'PENDING', page: 1, pageSize: 4 })) : Promise.resolve(null),
+        canApplications.value ? safe(listApplications({ status: 'APPROVED', page: 1, pageSize: 1 })) : Promise.resolve(null),
+        canApplications.value ? safe(listApplications({ status: 'REJECTED', page: 1, pageSize: 1 })) : Promise.resolve(null),
+        canComplaints.value ? safe(listAdminComplaints({ status: 'PENDING', page: 1, pageSize: 4 })) : Promise.resolve(null),
+        canOrders.value ? safe(listAllOrders({ status: 'PENDING_CONFIRM', page: 1, pageSize: 4 })) : Promise.resolve(null),
+        canIncomes.value ? safe(listAdminIncomes({ page: 1, pageSize: 50 })) : Promise.resolve(null),
+        canOrders.value ? safe(listAllOrders({ status: 'COMPLETED', page: 1, pageSize: 50 })) : Promise.resolve(null),
+        canOrders.value ? safe(listAllOrders({ page: 1, pageSize: 50 })) : Promise.resolve(null),
         logRequest,
       ])
 
@@ -207,45 +269,60 @@ onMounted(load)
 
     <div class="stats">
       <StatCard
+        v-if="canApplications"
         label="待审入驻申请"
         :value="kpi.pendingApplications"
         unit="条"
         tone="amber"
         :icon="Document"
         hint="等待审核资质"
+        :clickable="Boolean(kpiTargets.applications)"
+        @click="goKpi(kpiTargets.applications)"
       />
       <StatCard
+        v-if="canComplaints"
         label="待处理投诉"
         :value="kpi.pendingComplaints"
         unit="单"
         tone="red"
         :icon="ChatDotRound"
         hint="等待客服核实处理"
+        :clickable="Boolean(kpiTargets.complaints)"
+        @click="goKpi(kpiTargets.complaints)"
       />
       <StatCard
+        v-if="canOrders"
         label="待确认订单"
         :value="kpi.pendingOrders"
         unit="单"
         tone="blue"
         :icon="List"
         hint="等待派单或接单"
+        :clickable="Boolean(kpiTargets.orders)"
+        @click="goKpi(kpiTargets.orders)"
       />
       <StatCard
+        v-if="canIncomes"
         label="待出款金额"
         :value="fenToYuan(kpi.pendingIncomeFen)"
         tone="teal"
         :icon="Wallet"
+        :clickable="Boolean(kpiTargets.incomes)"
+        @click="goKpi(kpiTargets.incomes)"
       >
         <template #foot>
           {{ kpi.pendingIncomeCount }} 笔 · 渠道接入前均待出款
         </template>
       </StatCard>
       <StatCard
+        v-if="canOrders"
         label="今日完成订单"
         :value="kpi.todayCompleted"
         unit="单"
         tone="green"
         :icon="CircleCheck"
+        :clickable="Boolean(kpiTargets.orders)"
+        @click="goKpi(kpiTargets.orders)"
       >
         <template #foot>
           完成金额 {{ fenToYuan(kpi.todayCompletedFen) }}
@@ -255,7 +332,7 @@ onMounted(load)
 
     <div class="two-col">
       <div class="grid">
-        <el-card shadow="never" class="panel">
+        <el-card v-if="availableTabs.length > 0" shadow="never" class="panel">
           <template #header>
             <div class="panel__head">
               <span class="panel__title">待办中心</span>
@@ -267,34 +344,20 @@ onMounted(load)
 
           <div class="tabs">
             <button
+              v-for="tab in availableTabs"
+              :key="tab.key"
               type="button"
               class="tab"
-              :class="{ 'is-active': activeTab === 'applications' }"
-              @click="activeTab = 'applications'"
+              :class="{ 'is-active': activeTab === tab.key }"
+              @click="activeTab = tab.key"
             >
-              入驻申请<span class="tab__n">{{ todo.applications.total }}</span>
-            </button>
-            <button
-              type="button"
-              class="tab"
-              :class="{ 'is-active': activeTab === 'complaints' }"
-              @click="activeTab = 'complaints'"
-            >
-              投诉工单<span class="tab__n">{{ todo.complaints.total }}</span>
-            </button>
-            <button
-              type="button"
-              class="tab"
-              :class="{ 'is-active': activeTab === 'orders' }"
-              @click="activeTab = 'orders'"
-            >
-              待确认订单<span class="tab__n">{{ todo.orders.total }}</span>
+              {{ tab.label }}<span class="tab__n">{{ tabTotal(tab.key) }}</span>
             </button>
           </div>
 
           <div class="table-wrap">
             <el-table
-              v-if="activeTab === 'applications'"
+              v-if="canApplications && activeTab === 'applications'"
               :data="todo.applications.records"
               size="small"
               empty-text="暂无待审核申请"
@@ -327,7 +390,7 @@ onMounted(load)
             </el-table>
 
             <el-table
-              v-else-if="activeTab === 'complaints'"
+              v-else-if="canComplaints && activeTab === 'complaints'"
               :data="todo.complaints.records"
               size="small"
               empty-text="暂无待处理投诉"
@@ -353,7 +416,7 @@ onMounted(load)
               </el-table-column>
               <el-table-column label="操作" width="90" align="right">
                 <template #default>
-                  <el-button size="small" type="primary" @click="router.push('/admin/complaints')">
+                  <el-button size="small" type="primary" @click="router.push(ADMIN_TARGETS.complaints)">
                     处理
                   </el-button>
                 </template>
@@ -361,7 +424,7 @@ onMounted(load)
             </el-table>
 
             <el-table
-              v-else
+              v-else-if="canOrders && activeTab === 'orders'"
               :data="todo.orders.records"
               size="small"
               empty-text="暂无待确认订单"
@@ -385,7 +448,7 @@ onMounted(load)
               </el-table-column>
               <el-table-column label="操作" width="100" align="right">
                 <template #default>
-                  <el-button size="small" type="primary" @click="router.push('/admin/orders')">
+                  <el-button size="small" type="primary" @click="router.push(ADMIN_TARGETS.orders)">
                     去审核
                   </el-button>
                 </template>
@@ -394,7 +457,7 @@ onMounted(load)
           </div>
         </el-card>
 
-        <el-card shadow="never" class="panel">
+        <el-card v-if="canOrders" shadow="never" class="panel">
           <template #header>
             <div class="panel__head">
               <span class="panel__title">近 7 日订单趋势</span>
@@ -431,7 +494,7 @@ onMounted(load)
       </div>
 
       <div class="grid">
-        <el-card shadow="never" class="panel">
+        <el-card v-if="quickActions.length > 0" shadow="never" class="panel">
           <template #header>
             <div class="panel__head">
               <span class="panel__title">快捷操作</span>
@@ -453,7 +516,7 @@ onMounted(load)
           </div>
         </el-card>
 
-        <el-card shadow="never" class="panel">
+        <el-card v-if="canApplications" shadow="never" class="panel">
           <template #header>
             <div class="panel__head">
               <span class="panel__title">审核分布</span>
@@ -461,7 +524,7 @@ onMounted(load)
                 text
                 type="primary"
                 size="small"
-                @click="router.push({ path: '/admin/applications', query: { status: 'PENDING' } })"
+                @click="router.push(ADMIN_TARGETS.applicationsPending)"
               >
                 申请列表
               </el-button>
@@ -501,7 +564,7 @@ onMounted(load)
           <template #header>
             <div class="panel__head">
               <span class="panel__title">最近审核动态</span>
-              <el-button text type="primary" size="small" @click="router.push('/admin/logs')">
+              <el-button text type="primary" size="small" @click="router.push(ADMIN_TARGETS.logs)">
                 审核日志
               </el-button>
             </div>
@@ -529,7 +592,7 @@ onMounted(load)
 <style scoped>
 .stats {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }

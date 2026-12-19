@@ -419,7 +419,7 @@ onMounted(loadAll)
         </template>
         <template v-else>
           <el-button @click="router.push('/appointments/new')">
-            <el-icon><Calendar /></el-icon>新增预约
+            <el-icon><Calendar /></el-icon>预约登记
           </el-button>
           <el-button type="primary" @click="router.push('/orders/new')">
             <el-icon><Plus /></el-icon>新建订单
@@ -578,7 +578,7 @@ onMounted(loadAll)
             <template #header>
               <div class="panel__head">
                 <span class="panel__title">我的预约</span>
-                <el-button size="small" @click="router.push('/appointments/new')">新增预约</el-button>
+                <el-button size="small" @click="router.push('/appointments/new')">预约登记</el-button>
               </div>
             </template>
             <el-empty
@@ -646,7 +646,7 @@ onMounted(loadAll)
                 <el-icon><Plus /></el-icon>新建订单
               </RouterLink>
               <RouterLink to="/appointments/new" class="quick">
-                <el-icon><Calendar /></el-icon>新增预约
+                <el-icon><Calendar /></el-icon>预约登记
               </RouterLink>
               <RouterLink to="/addresses" class="quick">
                 <el-icon><Location /></el-icon>地址簿

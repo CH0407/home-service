@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { useList } from '@/composables/useList'
@@ -10,9 +11,15 @@ import {
   setDefaultAddress,
   updateAddress,
 } from '@/api/addresses'
+import { safeInternalPath } from '@/utils'
 
 /** 客户地址簿：增删改查与默认地址维护，下单 / 预约时可直接选用 */
+const route = useRoute()
+const router = useRouter()
 const { rows, loading, load } = useList(listAddresses, {})
+
+/** C-11 往返来源：仅接受站内绝对路径，避免开放重定向 */
+const backPath = computed(() => safeInternalPath(route.query.from))
 
 const visible = ref(false)
 const editingId = ref(null)
@@ -113,6 +120,7 @@ onMounted(load)
   <div>
     <PageHeader title="地址簿" description="保存常用上门地址，下单与预约时可直接选择并自动填充">
       <template #actions>
+        <el-button v-if="backPath" @click="router.push(backPath)">返回</el-button>
         <el-button type="primary" @click="openCreate">新增地址</el-button>
       </template>
     </PageHeader>

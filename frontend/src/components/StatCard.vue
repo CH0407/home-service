@@ -10,11 +10,18 @@ defineProps({
   hint: { type: String, default: '' },
   tone: { type: String, default: 'blue' },
   icon: { type: [Object, Function], default: null },
+  /** 可点击卡片：用于 KPI 直达对应列表 */
+  clickable: { type: Boolean, default: false },
 })
+defineEmits(['click'])
 </script>
 
 <template>
-  <div class="stat-card">
+  <div
+    class="stat-card"
+    :class="{ 'stat-card--clickable': clickable }"
+    @click="clickable && $emit('click')"
+  >
     <div v-if="icon" class="stat-card__ico" :class="`ico-${tone}`">
       <el-icon :size="18"><component :is="icon" /></el-icon>
     </div>
@@ -36,6 +43,17 @@ defineProps({
   padding: 16px 18px;
   box-shadow: var(--hs-shadow);
   min-width: 0;
+}
+
+.stat-card--clickable {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.stat-card--clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--hs-shadow-hover);
+  border-color: #dbeafe;
 }
 
 .stat-card__ico {

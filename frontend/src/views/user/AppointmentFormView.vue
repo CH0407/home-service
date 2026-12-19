@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
+import { useAddressDraft } from '@/composables/useAddressDraft'
 import { createAppointment, getAppointment, updateAppointment } from '@/api/appointments'
 import { listAddresses } from '@/api/addresses'
 import { listItems } from '@/api/catalog'
@@ -38,6 +39,30 @@ const form = reactive({
   address: '',
   note: '',
 })
+
+/** C-11 地址簿往返：跳转前保存未提交表单，返回时恢复，离开或提交成功后清理 */
+const { clear: clearDraft, goAddresses: goAddressesWithDraft, take: takeDraft } =
+  useAddressDraft('hs.appointmentForm.draft')
+
+function restoreDraft() {
+  if (isEdit.value) return
+  const draft = takeDraft()
+  if (!draft) return
+  Object.assign(form, {
+    itemId: draft.itemId ?? null,
+    serviceDate: draft.serviceDate ?? '',
+    timeSlot: draft.timeSlot ?? TIME_SLOTS[0],
+    customerName: draft.customerName ?? '',
+    customerPhone: draft.customerPhone ?? '',
+    address: draft.address ?? '',
+    note: draft.note ?? '',
+  })
+  pickedAddressId.value = draft.pickedAddressId ?? null
+}
+
+function goAddresses() {
+  goAddressesWithDraft(isEdit.value ? null : { ...form, pickedAddressId: pickedAddressId.value })
+}
 
 const rules = {
   itemId: [{ required: true, message: '请选择服务项目', trigger: 'change' }],
@@ -104,10 +129,12 @@ async function submit() {
     if (isEdit.value) {
       await updateAppointment(id.value, payload)
       ElMessage.success('保存成功')
+      clearDraft()
       router.push('/appointments')
     } else {
       const created = await createAppointment(payload)
       ElMessage.success('预约成功')
+      clearDraft()
       router.push(`/appointments/${created?.id ?? 'new'}/success`)
     }
   } catch {
@@ -118,14 +145,20 @@ async function submit() {
 }
 
 onMounted(async () => {
+  // 支持从项目详情/列表携带 itemId 预填预约项目
+  if (!isEdit.value && route.query.itemId) {
+    const itemId = Number(route.query.itemId)
+    if (Number.isInteger(itemId) && itemId > 0) form.itemId = itemId
+  }
   await loadOptions()
+  restoreDraft()
   await loadEntity()
 })
 </script>
 
 <template>
   <div v-loading="loading">
-    <PageHeader :title="isEdit ? '编辑预约' : '新增预约'" description="三段式：服务信息 / 上门信息 / 补充说明">
+    <PageHeader :title="isEdit ? '编辑预约' : '预约登记'" description="三段式：服务信息 / 上门信息 / 补充说明">
       <template #actions>
         <el-button @click="router.push('/appointments')">返回列表</el-button>
       </template>
@@ -154,20 +187,23 @@ onMounted(async () => {
 
         <p class="section-title">02 上门信息</p>
         <el-form-item label="地址簿">
-          <el-select
-            v-model="pickedAddressId"
-            placeholder="选择已保存地址自动填充（可选）"
-            clearable
-            style="width: 100%"
-            @change="applyAddress"
-          >
-            <el-option
-              v-for="addr in addresses"
-              :key="addr.id"
-              :label="`${addr.contactName} ${addr.contactPhone} ${addr.region} ${addr.detail}`"
-              :value="addr.id"
-            />
-          </el-select>
+          <div class="address-pick">
+            <el-select
+              v-model="pickedAddressId"
+              placeholder="选择已保存地址自动填充（可选）"
+              clearable
+              style="width: 100%"
+              @change="applyAddress"
+            >
+              <el-option
+                v-for="addr in addresses"
+                :key="addr.id"
+                :label="`${addr.contactName} ${addr.contactPhone} ${addr.region} ${addr.detail}`"
+                :value="addr.id"
+              />
+            </el-select>
+            <el-button link type="primary" @click="goAddresses">管理地址簿</el-button>
+          </div>
         </el-form-item>
         <el-form-item label="联系人" prop="customerName">
           <el-input v-model="form.customerName" maxlength="50" />
@@ -215,5 +251,12 @@ onMounted(async () => {
   margin-left: 10px;
   color: var(--hs-text-muted);
   font-size: 12px;
+}
+
+.address-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
 }
 </style>

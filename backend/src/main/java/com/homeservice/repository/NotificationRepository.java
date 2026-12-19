@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Optional;
 
 /** 站内通知仓储。 */
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -16,6 +17,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Page<Notification> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     List<Notification> findTop3ByUserIdOrderByCreatedAtDesc(Long userId);
+
+    Optional<Notification> findByIdAndUserId(Long id, Long userId);
 
     long countByUserIdAndReadFlagFalse(Long userId);
 

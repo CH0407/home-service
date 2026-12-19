@@ -84,7 +84,11 @@ async function submitConvert() {
     })
     ElMessage.success(`已转为订单 ${result.orderNo}`)
     convertVisible.value = false
-    load()
+    if (result?.orderId) {
+      router.push(`/orders/${result.orderId}`)
+    } else {
+      load()
+    }
   } catch {
     // 错误已由请求拦截器提示
   } finally {
@@ -99,7 +103,7 @@ onMounted(load)
   <div>
     <PageHeader title="预约管理" description="预约是下单前的意向登记，可一键转为正式订单（转换时可补选项目与人员）">
       <template #actions>
-        <el-button type="primary" @click="router.push('/appointments/new')">新增预约</el-button>
+        <el-button type="primary" @click="router.push('/appointments/new')">预约登记</el-button>
       </template>
     </PageHeader>
 
@@ -123,6 +127,11 @@ onMounted(load)
       </el-form>
 
       <el-table v-loading="loading" :data="rows" border>
+        <template #empty>
+          <el-empty description="暂无预约记录">
+            <el-button type="primary" @click="router.push('/appointments/new')">新增预约</el-button>
+          </el-empty>
+        </template>
         <el-table-column prop="customerName" label="联系人" width="110" />
         <el-table-column prop="customerPhone" label="电话" width="130" />
         <el-table-column prop="itemName" label="服务项目" min-width="130" />
@@ -135,7 +144,9 @@ onMounted(load)
         <el-table-column label="操作" width="220">
           <template #default="{ row }">
             <template v-if="row.status === 'CONVERTED'">
-              <el-button link type="primary" @click="router.push('/orders')">查看订单</el-button>
+              <el-button link type="primary" @click="router.push(row.orderId ? `/orders/${row.orderId}` : '/orders')">
+                查看订单
+              </el-button>
             </template>
             <template v-else>
               <el-button v-if="canConvert(row)" link type="success" @click="openConvert(row)">转订单</el-button>

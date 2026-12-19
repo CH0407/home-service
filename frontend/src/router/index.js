@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
 /**
@@ -47,6 +48,13 @@ const routes = [
         name: 'staffs',
         component: () => import('@/views/user/StaffListView.vue'),
         meta: { title: '服务人员' },
+      },
+      {
+        // 服务人员详情：公开只读，支持从列表与首页服务团队统一跳转
+        path: 'staffs/:id',
+        name: 'staff-detail',
+        component: () => import('@/views/user/StaffDetailView.vue'),
+        meta: { title: '服务人员详情' },
       },
       {
         path: '403',
@@ -122,6 +130,12 @@ const routes = [
         meta: { title: '编辑订单', requiresAuth: true, userOnly: true },
       },
       {
+        path: 'orders/:id',
+        name: 'order-detail',
+        component: () => import('@/views/user/OrderDetailView.vue'),
+        meta: { title: '订单详情', requiresAuth: true, userOnly: true },
+      },
+      {
         path: 'appointments',
         name: 'appointments',
         component: () => import('@/views/user/AppointmentListView.vue'),
@@ -137,7 +151,7 @@ const routes = [
         path: 'appointments/new',
         name: 'appointment-create',
         component: () => import('@/views/user/AppointmentFormView.vue'),
-        meta: { title: '新增预约', requiresAuth: true, userOnly: true },
+        meta: { title: '预约登记', requiresAuth: true, userOnly: true },
       },
       {
         path: 'appointments/:id/edit',
@@ -187,13 +201,13 @@ const routes = [
         path: 'orders',
         name: 'admin-orders',
         component: () => import('@/views/admin/AdminOrdersView.vue'),
-        meta: { title: '订单审核', roles: ['ADMIN', 'SUPER_ADMIN'] },
+        meta: { title: '订单审核', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['order:view_all'] },
       },
       {
         path: 'complaints',
         name: 'admin-complaints',
         component: () => import('@/views/admin/AdminComplaintsView.vue'),
-        meta: { title: '投诉工单', roles: ['ADMIN', 'SUPER_ADMIN'] },
+        meta: { title: '投诉工单', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['complaint:view'] },
       },
       {
         path: 'users',
@@ -218,13 +232,13 @@ const routes = [
         path: 'applications',
         name: 'admin-applications',
         component: () => import('@/views/admin/AdminApplicationsView.vue'),
-        meta: { title: '入驻申请审核' },
+        meta: { title: '入驻申请审核', permissions: ['staff_application:view'] },
       },
       {
         path: 'applications/:id',
         name: 'admin-application-detail',
         component: () => import('@/views/admin/AdminApplicationDetailView.vue'),
-        meta: { title: '申请详情' },
+        meta: { title: '申请详情', permissions: ['staff_application:view'] },
       },
       {
         path: 'logs',
@@ -242,37 +256,37 @@ const routes = [
         path: 'item-reviews',
         name: 'admin-item-reviews',
         component: () => import('@/views/admin/AdminItemReviewsView.vue'),
-        meta: { title: '服务项目审核', roles: ['ADMIN', 'SUPER_ADMIN'] },
+        meta: { title: '服务项目审核', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['item:status'] },
       },
       {
         path: 'items',
         name: 'admin-items',
         component: () => import('@/views/user/ItemListView.vue'),
-        meta: { title: '服务项目' },
+        meta: { title: '服务项目', permissions: ['item:create', 'item:update', 'item:status', 'item:delete'] },
       },
       {
         path: 'items/new',
         name: 'admin-item-create',
         component: () => import('@/views/user/ItemFormView.vue'),
-        meta: { title: '新增服务项目' },
+        meta: { title: '新增服务项目', permissions: ['item:create'] },
       },
       {
         path: 'items/:id/edit',
         name: 'admin-item-edit',
         component: () => import('@/views/user/ItemFormView.vue'),
-        meta: { title: '编辑服务项目' },
+        meta: { title: '编辑服务项目', permissions: ['item:update'] },
       },
       {
         path: 'staff-schedules',
         name: 'admin-staff-schedules',
         component: () => import('@/views/admin/AdminStaffSchedulesView.vue'),
-        meta: { title: '排班管理', roles: ['ADMIN', 'SUPER_ADMIN'] },
+        meta: { title: '排班管理', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['staff:manage'] },
       },
       {
         path: 'incomes',
         name: 'admin-incomes',
         component: () => import('@/views/admin/AdminIncomesView.vue'),
-        meta: { title: '结算明细', roles: ['ADMIN', 'SUPER_ADMIN'] },
+        meta: { title: '结算明细', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['order:view_all'] },
       },
       {
         path: 'platform-configs',
@@ -284,19 +298,19 @@ const routes = [
         path: 'staffs',
         name: 'admin-staffs',
         component: () => import('@/views/user/StaffListView.vue'),
-        meta: { title: '服务人员' },
+        meta: { title: '服务人员', permissions: ['staff:manage'] },
       },
       {
         path: 'staffs/new',
         name: 'admin-staff-create',
         component: () => import('@/views/user/StaffFormView.vue'),
-        meta: { title: '新增服务人员' },
+        meta: { title: '新增服务人员', permissions: ['staff:manage'] },
       },
       {
         path: 'staffs/:id/edit',
         name: 'admin-staff-edit',
         component: () => import('@/views/user/StaffFormView.vue'),
-        meta: { title: '编辑服务人员' },
+        meta: { title: '编辑服务人员', permissions: ['staff:manage'] },
       },
     ],
   },
@@ -313,12 +327,16 @@ router.beforeEach((to) => {
 
   // 未登录访问受保护路由：替代旧版 LoginInterceptor 的 302 /login?required
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    return { name: 'login', query: { redirect: to.fullPath, required: '1' } }
   }
 
-  // 管理员不展示用户端首页，直接回到管理后台
-  if (auth.isAdmin && to.name === 'home') {
-    return { name: 'admin-home' }
+  // 管理员不展示用户端界面：首页与公开项目/人员页统一回到管理端对应页面
+  if (auth.isAdmin) {
+    if (to.name === 'home') return { name: 'admin-home' }
+    if (to.name === 'items') return { name: 'admin-items' }
+    if (to.name === 'item-detail') return { name: 'admin-item-edit', params: { id: to.params.id } }
+    if (to.name === 'staffs') return { name: 'admin-staffs' }
+    if (to.name === 'staff-detail') return { name: 'admin-staff-edit', params: { id: to.params.id } }
   }
 
   // 管理员不允许进入用户端页面：替代 UserOnlyInterceptor 的 302 /admin
@@ -331,9 +349,18 @@ router.beforeEach((to) => {
     return { name: 'forbidden' }
   }
 
+  // 管理端页面按权限点收敛：普通管理员无对应权限点时回概览并提示
+  if (auth.role === 'ADMIN' && Array.isArray(to.meta.permissions) && to.meta.permissions.length > 0) {
+    const granted = auth.user?.permissions ?? []
+    if (!to.meta.permissions.some((code) => granted.includes(code))) {
+      ElMessage.warning('当前账号未授予该模块权限')
+      return { name: 'admin-home' }
+    }
+  }
+
   // 已登录再访问登录/注册页
   if (to.meta.guestOnly && auth.isLoggedIn) {
-    return auth.isAdmin ? { name: 'admin-home' } : { name: 'dashboard' }
+    return auth.homePath
   }
 
   return true

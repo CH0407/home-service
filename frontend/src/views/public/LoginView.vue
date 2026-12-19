@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { safeInternalPath } from '@/utils'
 
 /** 登录页：对应旧版 auth/login.html（?required 提示、?logout 成功提示、登录后按角色分流） */
 const route = useRoute()
@@ -21,15 +22,11 @@ const rules = {
 const isMock = import.meta.env.VITE_USE_MOCK === 'true'
 
 const notice = computed(() => {
+  if (route.query.upgraded) return { type: 'success', text: '接单功能已开通，请重新登录' }
   if (route.query.logout) return { type: 'success', text: '您已安全退出登录' }
   if (route.query.required) return { type: 'warning', text: '请先登录后再访问该功能' }
   return null
 })
-
-function safeRedirect(path) {
-  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) return null
-  return path
-}
 
 async function submit() {
   const valid = await formRef.value?.validate().catch(() => false)
@@ -39,13 +36,13 @@ async function submit() {
   try {
     await auth.login({ account: form.account.trim(), password: form.password })
     ElMessage.success('登录成功')
-    const target = safeRedirect(route.query.redirect)
+    const target = safeInternalPath(route.query.redirect)
     const canUseTarget = target
       && (auth.isAdmin ? target.startsWith('/admin') : !target.startsWith('/admin'))
     if (canUseTarget) {
       router.replace(target)
     } else {
-      router.replace(auth.isAdmin ? '/admin' : '/dashboard')
+      router.replace(auth.homePath)
     }
   } catch {
     // 错误提示已由 axios 拦截器统一弹出

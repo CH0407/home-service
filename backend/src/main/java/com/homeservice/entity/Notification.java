@@ -1,6 +1,7 @@
 package com.homeservice.entity;
 
 import com.homeservice.entity.enums.NotificationChannel;
+import com.homeservice.entity.enums.NotificationRelatedType;
 import com.homeservice.entity.enums.NotificationSendStatus;
 import com.homeservice.entity.enums.NotificationType;
 import jakarta.persistence.Column;
@@ -42,6 +43,15 @@ public class Notification extends BaseEntity {
     /** 模板编码，逻辑引用，不建外键。 */
     @Column(name = "template_code", length = 50)
     private String templateCode;
+
+    /** 关联业务类型，逻辑引用，历史通知为空。 */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "related_type", length = 30)
+    private NotificationRelatedType relatedType;
+
+    /** 关联业务 ID，逻辑引用，不建外键。 */
+    @Column(name = "related_id")
+    private Long relatedId;
 
     @Column(name = "read_flag", nullable = false)
     private Boolean readFlag = Boolean.FALSE;

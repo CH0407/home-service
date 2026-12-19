@@ -3,16 +3,20 @@ import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
+import { useAuthStore } from '@/stores/auth'
+import { useAddressDraft } from '@/composables/useAddressDraft'
 import { createOrder, getOrder, rescheduleOrder } from '@/api/orders'
 import { listAddresses } from '@/api/addresses'
 import { listItems } from '@/api/catalog'
 import { listStaff } from '@/api/staff'
 import { listStaffSlots } from '@/api/schedule'
+import { parsePositiveId } from '@/utils'
 import { fenToYuan } from '@/utils/format'
 
 /** 订单表单：对应旧版 order/form.html（含内联 calcAmount 实时金额） */
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const formRef = ref()
 const loading = ref(false)
 const saving = ref(false)
@@ -54,6 +58,33 @@ const slots = ref([])
 const slotsLoading = ref(false)
 const initializing = ref(false)
 const availableSlots = computed(() => slots.value.filter((slot) => slot.available))
+
+/** C-11 地址簿往返：跳转前保存未提交表单，返回本页时恢复 */
+const { clear: clearDraft, goAddresses: goAddressesWithDraft, take: takeDraft } =
+  useAddressDraft('hs.orderForm.draft')
+
+function restoreDraft() {
+  if (isEdit.value) return
+  const draft = takeDraft()
+  if (!draft) return
+  Object.assign(form, {
+    contactName: draft.contactName ?? '',
+    customerPhone: draft.customerPhone ?? '',
+    itemId: draft.itemId ?? null,
+    staffId: draft.staffId ?? null,
+    serviceStartAt: draft.serviceStartAt ?? '',
+    quantity: draft.quantity ?? 1,
+    address: draft.address ?? '',
+    addressId: draft.addressId ?? null,
+    remark: draft.remark ?? '',
+  })
+  if (draft.slotDate) slotDate.value = draft.slotDate
+}
+
+function goAddresses() {
+  if (isEdit.value) return
+  goAddressesWithDraft({ ...form, slotDate: slotDate.value })
+}
 
 function toApiTime(value) {
   return typeof value === 'string' ? value.replace(' ', 'T') : value
@@ -121,6 +152,16 @@ watch(
   { immediate: true },
 )
 
+// B-06：从人员详情「选 TA 下单」进入时预选上门人员
+watch(
+  () => route.query.staffId,
+  (value) => {
+    const staffId = parsePositiveId(value)
+    if (!isEdit.value && staffId) form.staffId = staffId
+  },
+  { immediate: true },
+)
+
 async function loadOptions() {
   try {
     const [itemPage, staffPage, addressList] = await Promise.all([
@@ -181,14 +222,24 @@ async function submit() {
 
   saving.value = true
   try {
+    let created = null
     if (isEdit.value) {
       // 编辑只允许改约时间：金额与项目快照不随编辑变化
       await rescheduleOrder(id.value, form.serviceStartAt)
     } else {
-      await createOrder(payload)
+      created = await createOrder(payload)
     }
     ElMessage.success('保存成功')
-    router.push('/orders')
+    clearDraft()
+    if (!isEdit.value && created?.id) {
+      // 新建成功直达订单详情，便于继续支付或查看进度
+      router.push(`/orders/${created.id}`)
+    } else if (auth.role === 'STAFF') {
+      // 服务人员下单/改约属于客户视角操作，回到客户视角订单列表
+      router.push({ path: '/orders', query: { side: 'customer' } })
+    } else {
+      router.push('/orders')
+    }
   } catch {
     // 错误已提示
   } finally {
@@ -198,6 +249,7 @@ async function submit() {
 
 onMounted(async () => {
   await loadOptions()
+  restoreDraft()
   await loadEntity()
 })
 </script>
@@ -228,7 +280,7 @@ onMounted(async () => {
                 :value="addr.id"
               />
             </el-select>
-            <el-button link type="primary" @click="router.push('/addresses')">管理地址簿</el-button>
+            <el-button link type="primary" @click="goAddresses">管理地址簿</el-button>
           </div>
         </el-form-item>
         <el-form-item label="联系人" prop="contactName">

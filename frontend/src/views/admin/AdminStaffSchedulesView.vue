@@ -1,11 +1,14 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { createAdminSchedule, deleteAdminSchedule, listAdminSchedules } from '@/api/schedule'
 import { listAdminStaff } from '@/api/staff'
+import { parsePositiveId } from '@/utils'
 
 /** 管理端排班：代服务人员维护可约时间窗，客户下单时只能选择窗口内时段。 */
+const route = useRoute()
 const pad = (value) => String(value).padStart(2, '0')
 
 function localDate(offset = 0) {
@@ -32,7 +35,11 @@ async function loadStaff() {
   try {
     const data = await listAdminStaff({ page: 1, pageSize: 50 })
     staffOptions.value = data?.records ?? []
-    if (!staffId.value && staffOptions.value.length > 0) {
+    // E-09：从服务人员列表带 staffId 进入时优先选中该人员
+    const queryStaffId = parsePositiveId(route.query.staffId)
+    if (queryStaffId) {
+      staffId.value = queryStaffId
+    } else if (!staffId.value && staffOptions.value.length > 0) {
       staffId.value = staffOptions.value[0].id
     }
   } catch {

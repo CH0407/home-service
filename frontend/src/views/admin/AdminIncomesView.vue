@@ -1,19 +1,27 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
 import { useList } from '@/composables/useList'
 import { getAdminIncomeSummary, listAdminIncomes } from '@/api/income'
 import { listAdminStaff } from '@/api/staff'
 import { INCOME_STATUS } from '@/utils/constants'
-import { fenToYuan } from '@/utils'
+import { fenToYuan, parsePositiveId } from '@/utils'
 
 /** 结算明细：T+1 生成的收入拆分，本页只看出款状态，实际转账待接入。 */
+const route = useRoute()
 const { rows, total, loading, query, load, search, reset, changePage } = useList(listAdminIncomes, {
   staffId: '',
   status: '',
   settleDate: '',
 })
+
+// E-09：从服务人员列表带 staffId 进入时按该人员初始化筛选
+const routeStaffId = parsePositiveId(route.query.staffId)
+if (routeStaffId) {
+  query.staffId = routeStaffId
+}
 
 const staffOptions = ref([])
 const summary = reactive({ grossTotalFen: 0, commissionTotalFen: 0, netTotalFen: 0, recordCount: 0 })

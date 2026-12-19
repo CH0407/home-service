@@ -218,7 +218,7 @@ watch(
                 编辑项目
               </el-button>
               <el-button v-else type="primary" size="large" @click="goBooking">
-                立即预约<el-icon class="el-icon--right"><ArrowRight /></el-icon>
+                立即下单<el-icon class="el-icon--right"><ArrowRight /></el-icon>
               </el-button>
               <el-button size="large" @click="goList">
                 <el-icon class="el-icon--left"><ArrowLeft /></el-icon>返回列表
@@ -311,6 +311,14 @@ watch(
         </section>
       </template>
     </div>
+
+    <el-backtop
+      class="detail-backtop"
+      :right="24"
+      :bottom="32"
+      :visibility-height="260"
+      aria-label="返回顶部"
+    />
   </div>
 </template>
 
@@ -323,6 +331,14 @@ watch(
   margin-bottom: 14px;
   font-size: 12.5px;
   color: var(--hs-text-muted);
+}
+
+.detail-backtop {
+  --el-backtop-bg-color: #fff;
+  --el-backtop-text-color: var(--hs-primary);
+  --el-backtop-hover-bg-color: var(--hs-primary-50);
+  border: 1px solid var(--hs-line);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
 }
 
 .detail-crumb a {

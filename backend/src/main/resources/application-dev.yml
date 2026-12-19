@@ -1,5 +1,5 @@
-# 开发环境：连接 MySQL 8，表结构由 Flyway 全量管理（db/migration/V1__init.sql），默认不激活。
-# 激活方式：--spring.profiles.active=dev（或环境变量 SPRING_PROFILES_ACTIVE=dev）
+# 开发环境：连接 MySQL 8，表结构由 Flyway 迁移链 V1–V22 全量管理。
+# application.yml 默认启用 dev；也可用 SPRING_PROFILES_ACTIVE 显式覆盖。
 # 注意：目标库必须是空库（或已由 Flyway 管过的库）；若库中已有手工建的表，Flyway 会拒绝启动，请先清理或换库。
 spring:
   datasource:

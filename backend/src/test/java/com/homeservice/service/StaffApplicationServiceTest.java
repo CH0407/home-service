@@ -6,6 +6,7 @@ import com.homeservice.entity.StaffApplication;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.ApplicationStatus;
 import com.homeservice.entity.enums.Gender;
+import com.homeservice.entity.enums.NotificationRelatedType;
 import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.StaffApplicationRepository;
@@ -147,7 +148,8 @@ class StaffApplicationServiceTest {
         verify(staffRepository).save(any());
         verify(userRepository).save(user);
         assertThat(user.getRole()).isEqualTo(UserRole.STAFF);
-        verify(notificationService).send(eq(5L), eq("入驻申请审核通过"), any(), eq(NotificationType.AUDIT));
+        verify(notificationService).send(eq(5L), eq("入驻申请审核通过"), any(), eq(NotificationType.AUDIT),
+                eq(NotificationRelatedType.APPLICATION), eq(1L));
     }
 
     @Test
@@ -192,7 +194,8 @@ class StaffApplicationServiceTest {
 
         assertThat(response.status()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(response.reviewNote()).isEqualTo("证件不清晰");
-        verify(notificationService).send(eq(5L), eq("入驻申请未通过"), any(), eq(NotificationType.AUDIT));
+        verify(notificationService).send(eq(5L), eq("入驻申请未通过"), any(), eq(NotificationType.AUDIT),
+                eq(NotificationRelatedType.APPLICATION), eq(1L));
         verify(auditLogService).record(any(), eq("STAFF"), eq("AUDIT"), eq("STAFF_APPLICATION"), eq(1L),
                 eq("审核驳回：证件不清晰"));
     }

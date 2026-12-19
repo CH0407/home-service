@@ -49,10 +49,10 @@ const appointments = [
 ]
 
 const notifications = [
-  { id: 1, title: '入驻申请审核通过', content: '恭喜！你的入驻申请已通过审核，现已获得接单能力。', type: 'AUDIT', readFlag: false, createdAt: '2026-12-02 10:20:00' },
-  { id: 2, title: '订单已确认', content: '订单 HS20261201001 已由李阿姨确认接单，请按时在家等候。', type: 'ORDER', readFlag: false, createdAt: '2026-12-02 09:05:00' },
-  { id: 3, title: '改约提醒', content: '订单 HS20261128003 的上门时间已调整为 11-29 09:00。', type: 'RESCHEDULE', readFlag: true, createdAt: '2026-11-28 16:40:00' },
-  { id: 4, title: '系统维护通知', content: '平台将于 12-10 凌晨 02:00-04:00 进行例行维护。', type: 'SYSTEM', readFlag: true, createdAt: '2026-11-27 18:00:00' },
+  { id: 1, title: '入驻申请审核通过', content: '恭喜！你的入驻申请已通过审核，现已获得接单能力。', type: 'AUDIT', relatedType: 'APPLICATION', relatedId: 1, readFlag: false, createdAt: '2026-12-02 10:20:00' },
+  { id: 2, title: '订单已确认', content: '订单 HS20261201001 已由李阿姨确认接单，请按时在家等候。', type: 'ORDER', relatedType: 'ORDER', relatedId: 1, readFlag: false, createdAt: '2026-12-02 09:05:00' },
+  { id: 3, title: '改约提醒', content: '订单 HS20261128003 的上门时间已调整为 11-29 09:00。', type: 'RESCHEDULE', relatedType: 'ORDER', relatedId: 2, readFlag: true, createdAt: '2026-11-28 16:40:00' },
+  { id: 4, title: '系统维护通知', content: '平台将于 12-10 凌晨 02:00-04:00 进行例行维护。', type: 'SYSTEM', relatedType: null, relatedId: null, readFlag: true, createdAt: '2026-11-27 18:00:00' },
 ]
 
 const applications = [
@@ -372,6 +372,17 @@ const handlers = [
       notifications.forEach((n) => {
         n.readFlag = true
       })
+      return ok(null)
+    },
+  },
+  {
+    match: (m, u) => m === 'post' && /^\/v1\/notifications\/\d+\/read$/.test(u),
+    handle: ({ url }) => {
+      const id = Number(url.split('/')[3])
+      const target = notifications.find((n) => n.id === id)
+      if (target) {
+        target.readFlag = true
+      }
       return ok(null)
     },
   },
