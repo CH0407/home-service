@@ -10,6 +10,7 @@
 | POST | `/api/v1/auth/register`、`/api/v1/auth/login` | 兼容认证入口 |
 | POST | `/api/v1/auth/accounts` | 注册普通用户，只创建 `USER` |
 | POST | `/api/v1/auth/tokens` | 登录并换取 JWT，失败响应避免账号枚举 |
+| POST | `/api/v1/auth/phone-codes` | 发送注册手机号验证码；开发/测试使用明确标识的测试验证码 |
 | GET | `/api/v1/service-categories` | 游客浏览启用的服务分类 |
 | GET | `/api/v1/service-items`、`/api/v1/service-items/**` | 游客浏览上架服务项目和公开详情 |
 | GET | `/api/v1/staff`、`/api/v1/staff/**` | 游客浏览公开人员、评价和可约时段；手机号等隐私字段已收敛 |
