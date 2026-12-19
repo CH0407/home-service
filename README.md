@@ -276,6 +276,7 @@ npm run build
 | [docs/08-订单接口文档.md](docs/08-订单接口文档.md) | 订单接口契约与状态机 |
 | [docs/10-服务人员权重排名规则.md](docs/10-服务人员权重排名规则.md) | 排名模型与防刷规则 |
 | [docs/12-全面测试报告.md](docs/12-全面测试报告.md) | 功能、接口、界面、性能与安全测试 |
+| [docs/13-产品业务规则-v1.md](docs/13-产品业务规则-v1.md) | 已确认的计价、派单、支付、售后、实名、结算和第三方能力降级规则 |
 | [docs/api-permissions.md](docs/api-permissions.md) | 当前公开接口白名单 |
 | [docs/error-codes.md](docs/error-codes.md) | 错误码登记 |
 | [deploy/README.md](deploy/README.md) | Docker Compose 部署说明 |
