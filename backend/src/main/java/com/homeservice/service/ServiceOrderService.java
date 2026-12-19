@@ -100,6 +100,7 @@ public class ServiceOrderService {
     private final PlatformConfigService configService;
     private final StaffScheduleService scheduleService;
     private final ServicePricingService pricingService;
+    private final StaffQualificationService qualificationService;
     private final JsonMapper jsonMapper;
 
     @Transactional(rollbackFor = Exception.class)
@@ -120,7 +121,8 @@ public class ServiceOrderService {
         ServicePricingService.PricingResult pricing = pricingService.calculate(item, request.quantity());
         // 预约时限：最晚提前量 + 可提前预约天数，与可约时段列表口径保持一致
         assertWithinBookingWindow(request.serviceStartAt());
-        Staff staff = request.staffId() == null ? null : requireBookableStaff(request.staffId());
+        Staff staff = request.staffId() == null ? null
+                : requireBookableStaff(request.staffId(), item.getCategoryId());
         if (staff != null && staff.getUserId().equals(userId)) {
             throw new BizException(1003, "不能同时作为订单客户与服务人员", HttpStatus.FORBIDDEN);
         }
@@ -583,7 +585,9 @@ public class ServiceOrderService {
                 && order.getStatus() != OrderStatus.CONFIRMED) {
             throw statusError();
         }
-        Staff newStaff = requireBookableStaff(staffId);
+        ServiceItem item = itemRepository.findById(order.getItemId())
+                .orElseThrow(() -> new BizException(60003, "服务项目不存在", HttpStatus.NOT_FOUND));
+        Staff newStaff = requireBookableStaff(staffId, item.getCategoryId());
         scheduleService.validateBooking(newStaff.getId(), order.getServiceStartAt(), order.getServiceEndAt());
         OrderStatus from = order.getStatus();
         Long oldStaffId = order.getStaffId();
@@ -647,13 +651,14 @@ public class ServiceOrderService {
     }
 
     /** 下单/改派可选人员：未公开、已驳回、被拉黑的人员不可被指派。 */
-    private Staff requireBookableStaff(Long staffId) {
+    private Staff requireBookableStaff(Long staffId, Long categoryId) {
         Staff staff = requireStaff(staffId);
         if (Boolean.TRUE.equals(staff.getBlockedFlag())
                 || staff.getStatus() == StaffStatus.PENDING_REVIEW
                 || staff.getStatus() == StaffStatus.REJECTED) {
             throw new BizException(70001, "服务人员不可接单", HttpStatus.NOT_FOUND);
         }
+        qualificationService.requireSupports(staff.getId(), categoryId);
         return staff;
     }
 

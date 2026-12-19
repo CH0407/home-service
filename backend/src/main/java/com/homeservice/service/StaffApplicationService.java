@@ -43,6 +43,7 @@ public class StaffApplicationService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final PrivateDocumentService privateDocumentService;
+    private final StaffQualificationService qualificationService;
 
     @Transactional
     public StaffApplicationResponse submit(Long userId, StaffApplicationRequest request) {
@@ -179,7 +180,9 @@ public class StaffApplicationService {
         staff.setBlockedFlag(Boolean.FALSE);
         staff.setServedCount(0);
         staff.setHireDate(LocalDate.now());
-        staffRepository.save(staff);
+        staff = staffRepository.save(staff);
+        qualificationService.bindFromApplication(
+                staff, application.getServiceType(), application.getCredentialExpireAt());
 
         userRepository.findById(application.getUserId()).ifPresent(user -> upgradeToStaff(user));
 

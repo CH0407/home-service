@@ -52,12 +52,14 @@ public class ItemWorkflowService {
     private final ItemStatusMachine statusMachine;
     private final AuditLogService auditLogService;
     private final NotificationService notificationService;
+    private final StaffQualificationService qualificationService;
 
     /** 服务人员新建草稿。 */
     @Transactional
     public ItemResponse createDraft(AuthUser operator, ServiceItemRequest request) {
         Staff staff = requireStaff(operator);
         ServiceCategory category = requireCategory(request.categoryId());
+        qualificationService.requireSupports(staff.getId(), category.getId());
         if (itemRepository.existsByCategoryIdAndName(request.categoryId(), request.name().trim())) {
             throw new BizException(60004, "同分类下项目名称重复", HttpStatus.CONFLICT);
         }
@@ -79,6 +81,7 @@ public class ItemWorkflowService {
             throw new BizException(2001, "当前状态不允许修改：" + item.getStatus(), HttpStatus.CONFLICT);
         }
         ServiceCategory category = requireCategory(request.categoryId());
+        qualificationService.requireSupports(staff.getId(), category.getId());
         if (itemRepository.existsByCategoryIdAndNameAndIdNot(request.categoryId(), request.name().trim(), id)) {
             throw new BizException(60004, "同分类下项目名称重复", HttpStatus.CONFLICT);
         }

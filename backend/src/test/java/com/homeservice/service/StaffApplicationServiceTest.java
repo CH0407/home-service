@@ -50,6 +50,8 @@ class StaffApplicationServiceTest {
     private AuditLogService auditLogService;
     @Mock
     private PrivateDocumentService privateDocumentService;
+    @Mock
+    private StaffQualificationService staffQualificationService;
 
     @InjectMocks
     private StaffApplicationService service;

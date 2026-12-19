@@ -3,6 +3,7 @@ package com.homeservice.support;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.StaffServiceCategory;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.Gender;
 import com.homeservice.entity.enums.ServiceItemStatus;
@@ -12,6 +13,7 @@ import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffServiceCategoryRepository;
 import com.homeservice.repository.SysUserRepository;
 import com.homeservice.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,7 @@ public class ServiceOrderMockDataInitializer {
     private final StaffRepository staffRepository;
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceItemRepository itemRepository;
+    private final StaffServiceCategoryRepository staffServiceCategoryRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -51,9 +54,9 @@ public class ServiceOrderMockDataInitializer {
         SysUser customer1 = createUser("137" + suffix, "客户一", UserRole.USER);
         SysUser customer2 = createUser("138" + suffix, "客户二", UserRole.USER);
         SysUser staffUser1 = createUser("139" + suffix, "服务人员一", UserRole.STAFF);
-        Staff staff1 = createStaff(staffUser1, "服务人员一");
+        Staff staff1 = createStaff(staffUser1, "服务人员一", category);
         SysUser staffUser2 = createUser("131" + suffix, "服务人员二", UserRole.STAFF);
-        Staff staff2 = createStaff(staffUser2, "服务人员二");
+        Staff staff2 = createStaff(staffUser2, "服务人员二", category);
         SysUser admin = createUser("132" + suffix, "订单管理员", UserRole.ADMIN);
 
         return new Fixtures(category, onSale, offShelf, customer1, customer2, staffUser1, staffUser2, admin,
@@ -76,7 +79,7 @@ public class ServiceOrderMockDataInitializer {
         return userRepository.save(user);
     }
 
-    private Staff createStaff(SysUser user, String name) {
+    private Staff createStaff(SysUser user, String name, ServiceCategory category) {
         Staff staff = new Staff();
         staff.setUserId(user.getId());
         staff.setName(name);
@@ -86,7 +89,12 @@ public class ServiceOrderMockDataInitializer {
         staff.setStatus(StaffStatus.IDLE);
         staff.setBlockedFlag(Boolean.FALSE);
         staff.setServedCount(0);
-        return staffRepository.save(staff);
+        staff = staffRepository.save(staff);
+        StaffServiceCategory mapping = new StaffServiceCategory();
+        mapping.setStaffId(staff.getId());
+        mapping.setCategoryId(category.getId());
+        staffServiceCategoryRepository.save(mapping);
+        return staff;
     }
 
     private ServiceItem createItem(ServiceCategory category, String name, ServiceItemStatus status) {
