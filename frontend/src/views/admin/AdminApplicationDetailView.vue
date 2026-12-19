@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { APPLICATION_STATUS, GENDER } from '@/utils/constants'
 import { formatDateTime } from '@/utils'
 import { statusText } from '@/utils/format'
+import { getPrivateDocumentAccessUrl } from '@/api/upload'
 
 /** 申请详情：对应旧版 admin/application-detail.html（左：资料 + 审核日志；右：通过/驳回操作卡） */
 const route = useRoute()
@@ -20,14 +21,15 @@ const saving = ref(false)
 const note = ref('')
 const detail = ref(null)
 const logs = ref([])
-const credentialImages = computed(() => {
+const credentialIds = computed(() => {
   try {
     const value = JSON.parse(detail.value?.credentialFiles || '[]')
-    return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []
+    return Array.isArray(value) ? value.filter((item) => Number.isInteger(Number(item))) : []
   } catch {
     return []
   }
 })
+const credentialImages = ref([])
 
 const isPending = computed(() => detail.value?.status === 'PENDING')
 /** 返回列表时保留来源筛选条件（如 status=PENDING） */
@@ -43,6 +45,11 @@ async function load() {
   loading.value = true
   try {
     detail.value = await getApplication(route.params.id)
+    credentialImages.value = (await Promise.all(
+      credentialIds.value.map((id) => getPrivateDocumentAccessUrl(id)
+        .then((result) => result.accessUrl)
+        .catch(() => null)),
+    )).filter(Boolean)
   } catch {
     ElMessage.error('加载申请详情失败')
   } finally {

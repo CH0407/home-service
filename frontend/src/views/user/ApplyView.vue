@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import { submitApplication } from '@/api/applications'
-import { uploadImage } from '@/api/upload'
+import { uploadPrivateDocument } from '@/api/upload'
 import { GENDERS, SERVICE_TYPES } from '@/utils/constants'
 
 /** 入驻申请：对应旧版 staff-application/form.html */
@@ -22,6 +22,7 @@ const form = reactive({
   qualifications: '',
   intro: '',
   credentialFiles: [],
+  credentialPreviews: {},
   credentialExpireAt: null,
 })
 
@@ -48,16 +49,17 @@ const rules = {
 
 async function uploadCredential(options) {
   try {
-    const result = await uploadImage(options.file)
-    form.credentialFiles = [...form.credentialFiles, result.url].slice(0, 3)
+    const result = await uploadPrivateDocument(options.file)
+    form.credentialFiles = [...form.credentialFiles, result.id].slice(0, 3)
+    form.credentialPreviews = { ...form.credentialPreviews, [result.id]: result.accessUrl }
     options.onSuccess?.(result)
   } catch (error) {
     options.onError?.(error)
   }
 }
 
-function removeCredential(url) {
-  form.credentialFiles = form.credentialFiles.filter((item) => item !== url)
+function removeCredential(id) {
+  form.credentialFiles = form.credentialFiles.filter((item) => item !== id)
 }
 
 async function submit() {
@@ -128,9 +130,9 @@ async function submit() {
         </el-form-item>
         <el-form-item label="证件材料" prop="credentialFiles">
           <div class="proofs">
-            <div v-for="url in form.credentialFiles" :key="url" class="proof">
-              <img :src="url" alt="证件或资质材料" />
-              <el-button link type="danger" @click="removeCredential(url)">移除</el-button>
+            <div v-for="id in form.credentialFiles" :key="id" class="proof">
+              <img :src="form.credentialPreviews[id]" alt="证件或资质材料" />
+              <el-button link type="danger" @click="removeCredential(id)">移除</el-button>
             </div>
             <el-upload
               v-if="form.credentialFiles.length < 3"

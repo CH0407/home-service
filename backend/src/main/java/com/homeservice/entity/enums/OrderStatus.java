@@ -8,6 +8,8 @@ public enum OrderStatus {
     CONFIRMED,
     /** 服务中：服务人员已到现场并上传现场照片，服务进行中。 */
     IN_SERVICE,
+    /** 服务人员已提交完成，等待客户确认或 24 小时后自动确认。 */
+    COMPLETION_PENDING,
     /** 已完成（终态）。 */
     COMPLETED,
     /** 已取消（终态）。 */

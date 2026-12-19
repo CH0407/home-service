@@ -343,6 +343,10 @@ class ServiceOrderApiTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("COMPLETION_PENDING"));
+        mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
                         .header(AUTH, bearer(data.tokenCustomer1())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
@@ -350,6 +354,35 @@ class ServiceOrderApiTest {
 
         assertThat(staffRepository.findById(data.staff1().getId()).orElseThrow().getStatus())
                 .isEqualTo(StaffStatus.SERVED);
+    }
+
+    @Test
+    @DisplayName("自动确认：提交完成 24 小时且无未结投诉时自动完成")
+    void autoConfirmCompletion_shouldCompleteAfter24Hours() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        payMock(orderId);
+        mockMvc.perform(post("/api/v1/orders/{id}/start", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        jdbcTemplate.update("update service_order set completion_submitted_at = ? where id = ?",
+                LocalDateTime.now().minusHours(25), orderId);
+        entityManager.clear();
+
+        int confirmed = orderService.autoConfirmCompletionPendingOrders();
+
+        assertThat(confirmed).isGreaterThanOrEqualTo(1);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.COMPLETED);
     }
 
     @Test

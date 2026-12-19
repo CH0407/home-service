@@ -69,6 +69,8 @@ public class SecurityConfig {
                                 "/api/v1/staff/**").permitAll()
                         // 上传后的图片允许匿名访问（浏览器 img 标签无法携带 Token）
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
+                        // 私有材料使用短时签名 URL，仍需校验 expires/signature
+                        .requestMatchers(HttpMethod.GET, "/api/v1/private-files/**").permitAll()
                         // 审计日志与账号授权仅超级管理员（docs/04 · 2.5）
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/audit-logs/**").hasRole("SUPER_ADMIN")
                         .requestMatchers("/api/v1/admin/accounts/**", "/api/v1/admin/permissions")

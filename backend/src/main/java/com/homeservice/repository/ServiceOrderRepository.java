@@ -57,6 +57,9 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
 
     List<ServiceOrder> findByStatusAndOfferExpiresAtBefore(OrderStatus status, LocalDateTime expiredBefore);
 
+    List<ServiceOrder> findByStatusAndCompletionSubmittedAtBefore(
+            OrderStatus status, LocalDateTime submittedBefore);
+
     long countByUserIdAndStatusIn(Long userId, Collection<OrderStatus> statuses);
 
     /** 工作台：仅返回当前用户自己的最近订单。 */

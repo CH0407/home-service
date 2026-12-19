@@ -293,7 +293,7 @@ onMounted(load)
               改约
             </el-button>
             <el-button v-if="order.status === 'CONFIRMED' && !order.paid" type="primary" @click="openPay">支付</el-button>
-            <el-button v-if="order.status === 'IN_SERVICE'" type="success" @click="handleComplete">确认完成</el-button>
+            <el-button v-if="order.status === 'COMPLETION_PENDING'" type="success" @click="handleComplete">确认完成</el-button>
             <el-button v-if="order.status === 'COMPLETED'" type="primary" @click="openEval">评价</el-button>
             <el-button
               v-if="['CONFIRMED', 'IN_SERVICE', 'COMPLETED', 'CANCELLED'].includes(order.status)"
@@ -316,7 +316,7 @@ onMounted(load)
             <el-button v-if="order.status === 'PENDING_CONFIRM'" type="primary" @click="handleConfirm">确认接单</el-button>
             <el-button v-if="order.status === 'PENDING_CONFIRM'" type="danger" plain @click="handleReject">拒单</el-button>
             <el-button v-if="order.status === 'CONFIRMED' && order.paid" type="primary" @click="openStart">开始服务</el-button>
-            <el-button v-if="order.status === 'IN_SERVICE'" type="success" @click="handleComplete">确认完成</el-button>
+            <el-button v-if="order.status === 'IN_SERVICE'" type="success" @click="handleComplete">提交完成</el-button>
           </template>
         </div>
 

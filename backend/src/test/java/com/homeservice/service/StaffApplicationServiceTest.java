@@ -48,6 +48,8 @@ class StaffApplicationServiceTest {
     private NotificationService notificationService;
     @Mock
     private AuditLogService auditLogService;
+    @Mock
+    private PrivateDocumentService privateDocumentService;
 
     @InjectMocks
     private StaffApplicationService service;
@@ -254,7 +256,7 @@ class StaffApplicationServiceTest {
 
     private StaffApplicationRequest request() {
         return new StaffApplicationRequest(" 李师傅 ", Gender.MALE, "13800000000", "110101199001011234",
-                " 保洁清洗 ", 5, "自我介绍", "健康证", "[\"/uploads/a.jpg\"]",
+                " 保洁清洗 ", 5, "自我介绍", "健康证", "[1]",
                 LocalDate.now().plusYears(1));
     }
 

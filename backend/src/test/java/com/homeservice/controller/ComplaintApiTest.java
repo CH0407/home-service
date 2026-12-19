@@ -307,6 +307,9 @@ class ComplaintApiTest {
                         .content("{\"photos\":[\"/uploads/service-1.jpg\"]}"))
                 .andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/orders/{id}/completion", orderId)
                         .header(AUTH, bearer(data.tokenCustomer1())))
                 .andExpect(status().isOk());
         return orderId;

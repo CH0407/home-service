@@ -11,3 +11,16 @@ export function uploadImage(file) {
         headers: { 'Content-Type': 'multipart/form-data' },
     })
 }
+
+/** 证件与资质材料：保存到私有目录，返回短时签名预览地址。 */
+export function uploadPrivateDocument(file) {
+    const form = new FormData()
+    form.append('file', file)
+    return request.post('/v1/documents', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+    })
+}
+
+export function getPrivateDocumentAccessUrl(id) {
+    return request.get(`/v1/documents/${id}/access-url`)
+}

@@ -42,6 +42,7 @@ public class StaffApplicationService {
     private final StaffRepository staffRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
+    private final PrivateDocumentService privateDocumentService;
 
     @Transactional
     public StaffApplicationResponse submit(Long userId, StaffApplicationRequest request) {
@@ -49,6 +50,7 @@ public class StaffApplicationService {
                 List.of(ApplicationStatus.PENDING, ApplicationStatus.APPROVED))) {
             throw new BizException(90003, "已有待审核或已通过的申请", HttpStatus.CONFLICT);
         }
+        privateDocumentService.validateOwnedDocuments(userId, request.credentialFiles());
         StaffApplication application = new StaffApplication();
         application.setUserId(userId);
         application.setName(request.name().trim());

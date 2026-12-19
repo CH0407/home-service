@@ -374,13 +374,11 @@ onMounted(load)
             <el-button v-if="staffView && row.status === 'CONFIRMED' && row.paid" link type="primary" @click="openStart(row)">
               开始服务
             </el-button>
-            <el-button
-              v-if="row.status === 'IN_SERVICE' && (customerView || staffView)"
-              link
-              type="success"
-              @click="complete(row)"
-            >
-              完成
+            <el-button v-if="staffView && row.status === 'IN_SERVICE'" link type="success" @click="complete(row)">
+              提交完成
+            </el-button>
+            <el-button v-if="customerView && row.status === 'COMPLETION_PENDING'" link type="success" @click="complete(row)">
+              确认完成
             </el-button>
             <el-button v-if="customerView && row.status === 'COMPLETED'" link type="primary" @click="openEval(row)">评价</el-button>
             <el-button

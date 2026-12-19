@@ -17,6 +17,7 @@ import com.homeservice.entity.enums.NotificationType;
 import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderAction;
 import com.homeservice.entity.enums.OrderStatus;
+import com.homeservice.entity.enums.ComplaintStatus;
 import com.homeservice.entity.enums.PaymentStatus;
 import com.homeservice.entity.enums.PaymentChannel;
 import com.homeservice.entity.enums.RefundStatus;
@@ -26,6 +27,7 @@ import com.homeservice.entity.enums.UserRole;
 import com.homeservice.repository.OrderOperationLogRepository;
 import com.homeservice.repository.OrderPaymentRepository;
 import com.homeservice.repository.OrderRefundRepository;
+import com.homeservice.repository.ComplaintRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffRepository;
@@ -89,6 +91,7 @@ public class ServiceOrderService {
     private final OrderOperationLogRepository operationLogRepository;
     private final OrderPaymentRepository paymentRepository;
     private final OrderRefundRepository refundRepository;
+    private final ComplaintRepository complaintRepository;
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final StaffScoreService staffScoreService;
@@ -366,8 +369,54 @@ public class ServiceOrderService {
         ServiceOrder order = findOrderForUpdate(id);
         requireAccess(operator, order);
         requirePaidBeforeService(order);
-        OrderStatus from = order.getStatus();
-        order.setStatus(orderStatusMachine.transit(from, Action.COMPLETE));
+        if (order.getStatus() == OrderStatus.IN_SERVICE) {
+            requireStaffOrAdmin(operator, order);
+            order.setStatus(orderStatusMachine.transit(order.getStatus(), Action.SUBMIT_COMPLETE));
+            order.setCompletionSubmittedAt(LocalDateTime.now());
+            ServiceOrder saved = orderRepository.save(order);
+            writeLog(saved, OrderAction.COMPLETE, OrderStatus.IN_SERVICE, OrderStatus.COMPLETION_PENDING,
+                    operatorType(operator), operator.id(), "服务人员提交完成");
+            notificationService.send(saved.getUserId(), "服务人员已提交完成",
+                    "订单 " + saved.getOrderNo() + " 已提交完成，请确认；24 小时内未确认且无售后争议时自动完成。",
+                    NotificationType.ORDER, NotificationRelatedType.ORDER, saved.getId());
+            return toResponse(saved, operator);
+        }
+        if (order.getStatus() != OrderStatus.COMPLETION_PENDING) {
+            throw statusError();
+        }
+        if (!isAdmin(operator) && !order.getUserId().equals(operator.id())) {
+            throw new BizException(1003, "订单需由客户确认完成", HttpStatus.FORBIDDEN);
+        }
+        return finalizeCompletion(order, operatorType(operator), operator.id());
+    }
+
+    /** 客户 24 小时未确认且无未结投诉时自动完成。 */
+    @Transactional(rollbackFor = Exception.class)
+    public int autoConfirmCompletionPendingOrders() {
+        LocalDateTime cutoff = LocalDateTime.now().minusHours(24);
+        List<ServiceOrder> candidates = orderRepository
+                .findByStatusAndCompletionSubmittedAtBefore(OrderStatus.COMPLETION_PENDING, cutoff);
+        int confirmed = 0;
+        for (ServiceOrder candidate : candidates) {
+            ServiceOrder order = findOrderForUpdate(candidate.getId());
+            if (order.getStatus() != OrderStatus.COMPLETION_PENDING
+                    || order.getCompletionSubmittedAt() == null
+                    || order.getCompletionSubmittedAt().isAfter(cutoff)) {
+                continue;
+            }
+            if (complaintRepository.existsByOrderIdAndStatusIn(order.getId(),
+                    Set.of(ComplaintStatus.PENDING, ComplaintStatus.PROCESSING))) {
+                continue;
+            }
+            finalizeCompletion(order, OperatorType.SYSTEM, null);
+            confirmed++;
+        }
+        return confirmed;
+    }
+
+    private OrderResponse finalizeCompletion(ServiceOrder order, OperatorType actorType, Long actorId) {
+        OrderStatus from = OrderStatus.COMPLETION_PENDING;
+        order.setStatus(orderStatusMachine.transit(from, Action.CONFIRM_COMPLETE));
         order.setCompletedAt(LocalDateTime.now());
         if (order.getStaffId() != null) {
             Staff staff = staffRepository.findById(order.getStaffId()).orElse(null);
@@ -384,9 +433,9 @@ public class ServiceOrderService {
         itemRepository.incrementSalesCount(order.getItemId());
         ServiceOrder saved = orderRepository.save(order);
         writeLog(saved, OrderAction.COMPLETE, from, OrderStatus.COMPLETED,
-                operatorType(operator), operator.id(), null);
-        log.info("order completed: orderId={}, orderNo={}, operatorId={}",
-                saved.getId(), saved.getOrderNo(), operator.id());
+                actorType, actorId, actorType == OperatorType.SYSTEM ? "24 小时自动确认" : null);
+        log.info("order completed: orderId={}, orderNo={}, actorType={}",
+                saved.getId(), saved.getOrderNo(), actorType);
         notificationService.send(saved.getUserId(), "订单已完成",
                 "订单 " + saved.getOrderNo() + " 已完成，感谢使用。", NotificationType.ORDER,
                 NotificationRelatedType.ORDER, saved.getId());
@@ -395,7 +444,7 @@ public class ServiceOrderService {
             staffRepository.findById(saved.getStaffId())
                     .ifPresent(staff -> staffScoreService.recalculate(staff.getUserId(), "订单完成重算"));
         }
-        return toResponse(saved, operator);
+        return toResponse(saved);
     }
 
     /** 定时任务调用：取消超过 48 小时仍未确认的订单。 */

@@ -26,6 +26,7 @@ export const ORDER_STATUS = {
   PENDING_CONFIRM: { text: '待确认', type: 'warning' },
   CONFIRMED: { text: '已确认', type: 'primary' },
   IN_SERVICE: { text: '服务中', type: 'warning' },
+  COMPLETION_PENDING: { text: '待确认完成', type: 'warning' },
   COMPLETED: { text: '已完成', type: 'success' },
   CANCELLED: { text: '已取消', type: 'info' },
   REJECTED: { text: '已拒绝', type: 'danger' },

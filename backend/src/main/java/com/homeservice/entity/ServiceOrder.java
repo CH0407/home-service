@@ -87,6 +87,9 @@ public class ServiceOrder extends BaseEntity {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    @Column(name = "completion_submitted_at")
+    private LocalDateTime completionSubmittedAt;
+
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 

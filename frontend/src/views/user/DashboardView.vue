@@ -522,7 +522,7 @@ onMounted(loadAll)
                     <el-button size="small" @click="reschedule(order)">改约</el-button>
                     <el-button size="small" type="danger" plain @click="cancel(order)">取消</el-button>
                   </template>
-                  <template v-else-if="order.status === 'IN_SERVICE'">
+                  <template v-else-if="order.status === 'COMPLETION_PENDING'">
                     <el-button size="small" type="success" @click="completeByCustomer(order)">
                       确认完成
                     </el-button>

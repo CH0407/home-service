@@ -181,7 +181,8 @@ public class ComplaintService {
         }
         LocalDateTime now = LocalDateTime.now();
         if (order.getStatus() == OrderStatus.CONFIRMED
-                || (order.getStatus() == OrderStatus.IN_SERVICE && order.getStartedAt() != null)) {
+                || ((order.getStatus() == OrderStatus.IN_SERVICE
+                || order.getStatus() == OrderStatus.COMPLETION_PENDING) && order.getStartedAt() != null)) {
             return true;
         }
         if (order.getStatus() == OrderStatus.COMPLETED && order.getCompletedAt() != null) {

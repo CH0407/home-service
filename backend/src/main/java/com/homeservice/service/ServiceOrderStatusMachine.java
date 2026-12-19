@@ -19,7 +19,7 @@ public class ServiceOrderStatusMachine {
 
     /** 订单状态动作。 */
     public enum Action {
-        CONFIRM, START, REJECT, CANCEL, COMPLETE, REASSIGN
+        CONFIRM, START, REJECT, CANCEL, SUBMIT_COMPLETE, CONFIRM_COMPLETE, REASSIGN
     }
 
     private record Transition(OrderStatus from, Action action) {
@@ -33,7 +33,8 @@ public class ServiceOrderStatusMachine {
             new Transition(OrderStatus.CONFIRMED, Action.REASSIGN), OrderStatus.PENDING_CONFIRM,
             new Transition(OrderStatus.CONFIRMED, Action.START), OrderStatus.IN_SERVICE,
             new Transition(OrderStatus.CONFIRMED, Action.CANCEL), OrderStatus.CANCELLED,
-            new Transition(OrderStatus.IN_SERVICE, Action.COMPLETE), OrderStatus.COMPLETED,
+            new Transition(OrderStatus.IN_SERVICE, Action.SUBMIT_COMPLETE), OrderStatus.COMPLETION_PENDING,
+            new Transition(OrderStatus.COMPLETION_PENDING, Action.CONFIRM_COMPLETE), OrderStatus.COMPLETED,
             new Transition(OrderStatus.REJECTED, Action.REASSIGN), OrderStatus.PENDING_CONFIRM
     );
 
