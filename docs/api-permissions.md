@@ -16,6 +16,7 @@
 | GET | `/api/v1/staff`、`/api/v1/staff/**` | 游客浏览公开人员、评价和可约时段；手机号等隐私字段已收敛 |
 | POST | `/api/v1/payments/callback` | 第三方支付服务端回调；必须验签并保证幂等 |
 | GET | `/uploads/**` | 图片标签无法附带 Authorization，用于读取已上传图片 |
+| GET | `/api/v1/private-files/**` | 私有证件材料短时签名 URL；服务端校验 expires 与 HMAC，不是无保护公开文件 |
 
 说明：
 

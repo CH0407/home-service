@@ -35,7 +35,7 @@
 | 框架 | Spring Boot `4.1.3`、Spring MVC |
 | 持久层 | Spring Data JPA、Hibernate |
 | 数据库 | MySQL 8 |
-| 数据库迁移 | Flyway，当前 28 个版本脚本 |
+| 数据库迁移 | Flyway，当前 30 个版本脚本 |
 | 安全 | Spring Security、JJWT `0.12.6`、BCrypt 权限点鉴权 |
 | 校验与异常 | Jakarta Validation、统一响应和异常处理 |
 | 辅助与测试 | Lombok、JUnit 5、MockMvc、JaCoCo |
@@ -68,8 +68,8 @@ home-service/
 │     │  ├─ security/ config/ common/ dto/
 │     ├─ main/resources/
 │     │  ├─ application*.yml
-│     │  └─ db/migration/V1...V28.sql  # Flyway 完整迁移链
-│     └─ test/java/com/homeservice/    # 32 个测试套件
+│     │  └─ db/migration/V1...V30.sql  # Flyway 完整迁移链
+│     └─ test/java/com/homeservice/    # 34 个测试套件
 ├─ frontend/
 │  ├─ vite.config.js                   # /api、/uploads → 8081
 │  └─ src/
@@ -99,7 +99,7 @@ home-service/
 | 通知 | 站内通知、未读、全部已读、单条已读、订单/申请/投诉/项目业务跳转 |
 | 管理端 | 用户与权限、项目、人员、订单、投诉、结算、配置、排名和日志管理 |
 
-数据库当前有 26 张业务表，由 28 个 Flyway 迁移脚本管理。`dev` 启动会幂等写入 27 个账号、10 个分类、50 个服务项目、20 笔演示订单、5 个服务人员及排班和排名数据。
+数据库当前有 27 张业务表，由 30 个 Flyway 迁移脚本管理。`dev` 启动会幂等写入 27 个账号、10 个分类、50 个服务项目、20 笔演示订单、5 个服务人员及排班和排名数据。
 
 ---
 
@@ -244,9 +244,9 @@ npm run build
 
 2026-12-19 产品规则 v1 回归结果：
 
-- 后端：32 个测试套件、270 条测试，`0` 失败、`0` 错误、`0` 跳过。
+- 后端：34 个测试套件、273 条测试，`0` 失败、`0` 错误、`0` 跳过。
 - 前端：`vite build` 成功，1815 个模块完成生产构建。
-- Flyway：MySQL 8.4 上 28 个迁移全部校验通过。
+- Flyway：MySQL 8.4 上 30 个迁移全部校验通过。
 
 注意：当前测试配置直接使用本地 MySQL `home_service_test`，测试会写入和修改数据，并非隔离的内存数据库。不要把它指向重要数据库。
 
@@ -277,6 +277,7 @@ npm run build
 | [docs/10-服务人员权重排名规则.md](docs/10-服务人员权重排名规则.md) | 排名模型与防刷规则 |
 | [docs/12-全面测试报告.md](docs/12-全面测试报告.md) | 功能、接口、界面、性能与安全测试 |
 | [docs/13-产品业务规则-v1.md](docs/13-产品业务规则-v1.md) | 已确认的计价、派单、支付、售后、实名、结算和第三方能力降级规则 |
+| [docs/14-安全测试报告.md](docs/14-安全测试报告.md) | 业务规则改造后的认证、越权、隐私、支付与文件访问安全测试 |
 | [docs/api-permissions.md](docs/api-permissions.md) | 当前公开接口白名单 |
 | [docs/error-codes.md](docs/error-codes.md) | 错误码登记 |
 | [deploy/README.md](deploy/README.md) | Docker Compose 部署说明 |
