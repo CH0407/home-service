@@ -3,7 +3,7 @@
 前后端分离的家政服务平台：后端使用 Spring Boot 4 + Spring Data JPA + Flyway + MySQL 8，前端使用 Vue 3 + Vite + Element Plus。系统覆盖服务浏览、预约与下单、支付退款、履约、评价投诉、人员入驻与排名、排班结算、通知、审计和权限管理。
 
 - 仓库地址：<https://gitee.com/chang-hao-0407/home-service>
-- 当前发布：`v0.10.0`
+- 当前发布：`v0.11.0`
 - 默认分支：`master`
 - 后端开发端口：`8081`，可用 `SERVER_PORT` 覆盖
 - 前端开发端口：`5174`
