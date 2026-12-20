@@ -79,6 +79,14 @@ class ItemWorkflowApiTest {
     }
 
     @Test
+    @DisplayName("我的项目：未登录返回 401 + 1002，而非 403")
+    void listMine_anonymous_shouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/v1/service-items/mine"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(1002));
+    }
+
+    @Test
     @DisplayName("新建草稿：未登录返回 401 + 1002")
     void createDraft_anonymous_shouldReturn401() throws Exception {
         mockMvc.perform(post("/api/v1/service-items/drafts")

@@ -26,7 +26,12 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-/** 退款：记录退款单，订单状态不变。 */
+/**
+ * 退款：记录退款单，订单状态不变。
+ *
+ * <p>MOCK 渠道直接记为 SUCCESS；真实渠道尚未接入退款网关时记为 PROCESSING，
+ * 由人工在渠道侧完成退款，避免因渠道未接入而阻塞订单取消、改派等主流程。</p>
+ */
 @Service
 @Profile("!standalone")
 @RequiredArgsConstructor
@@ -34,6 +39,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public class RefundService {
 
     private static final DateTimeFormatter REFUND_NO_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final String PENDING_CHANNEL_REASON = "真实支付渠道待人工完成退款";
 
     private final ServiceOrderRepository orderRepository;
     private final OrderPaymentRepository paymentRepository;
@@ -66,36 +72,81 @@ public class RefundService {
         if (order.getStatus() == OrderStatus.COMPLETED) {
             throw new BizException(80002, "已完成订单不支持退款，请通过客服投诉处理", HttpStatus.CONFLICT);
         }
-        OrderPayment payment = paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+        OrderRefund saved = issueRefund(order, request.amountFen(), request.reason().trim(), operator.id());
+        if (saved == null) {
+            throw new BizException(110001, "退款金额必须大于 0", HttpStatus.CONFLICT);
+        }
+        auditLogService.record(operator, "ORDER", "REFUND", "SERVICE_ORDER", orderId,
+                "退款 " + saved.getAmountFen() + " 分（" + saved.getStatus() + "），原因：" + saved.getReason());
+        return RefundResponse.from(saved);
+    }
+
+    /**
+     * 在当前事务内为已支付订单生成退款单并累加订单已退金额。
+     *
+     * <p>调用方需已锁定订单行。MOCK 渠道立即成功；真实渠道记为 PROCESSING 待人工退款。
+     * 退款单生成即占用订单的已退金额额度，防止重复退款。</p>
+     *
+     * @return 生成的退款单；金额小于等于 0 时返回 null
+     */
+    @Transactional
+    public OrderRefund issueRefund(ServiceOrder order, long amountFen, String reason, Long operatorId) {
+        if (amountFen <= 0) {
+            return null;
+        }
+        OrderPayment payment = paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream()
                 .filter(item -> item.getStatus() == PaymentStatus.SUCCESS)
                 .findFirst()
                 .orElseThrow(() -> new BizException(110002, "订单暂无成功支付记录", HttpStatus.CONFLICT));
         long refunded = order.getRefundedFen() == null ? 0 : order.getRefundedFen();
         long refundable = payment.getAmountFen() - refunded;
-        if (request.amountFen() > refundable) {
+        if (amountFen > refundable) {
             throw new BizException(110001, "退款金额超出可退范围", HttpStatus.CONFLICT);
         }
-        if (payment.getChannel() != PaymentChannel.MOCK) {
-            throw new BizException(110003, "真实支付渠道退款适配器尚未配置，不能直接标记退款成功",
-                    HttpStatus.CONFLICT);
-        }
-
+        boolean mock = payment.getChannel() == PaymentChannel.MOCK;
         OrderRefund refund = new OrderRefund();
         refund.setRefundNo(generateRefundNo());
         refund.setPaymentId(payment.getId());
-        refund.setOrderId(orderId);
-        refund.setAmountFen(request.amountFen());
-        refund.setReason(request.reason().trim());
-        refund.setStatus(RefundStatus.SUCCESS);
-        refund.setOperatorId(operator.id());
-        refund.setFinishedAt(LocalDateTime.now());
+        refund.setOrderId(order.getId());
+        refund.setAmountFen(amountFen);
+        refund.setReason(reason.length() > 200 ? reason.substring(0, 200) : reason);
+        refund.setStatus(mock ? RefundStatus.SUCCESS : RefundStatus.PROCESSING);
+        refund.setOperatorId(operatorId);
+        if (mock) {
+            refund.setFinishedAt(LocalDateTime.now());
+        } else {
+            refund.setFailReason(PENDING_CHANNEL_REASON);
+        }
         OrderRefund saved = refundRepository.save(refund);
 
-        order.setRefundedFen(refunded + request.amountFen());
+        order.setRefundedFen(refunded + amountFen);
         orderRepository.save(order);
-        auditLogService.record(operator, "ORDER", "REFUND", "SERVICE_ORDER", orderId,
-                "退款 " + saved.getAmountFen() + " 分，原因：" + refund.getReason());
-        return RefundResponse.from(saved);
+        return saved;
+    }
+
+    /**
+     * 重复支付等独立到账场景：不校验订单可退余额，直接按该笔到账金额登记退款。
+     */
+    @Transactional
+    public OrderRefund issueStandaloneRefund(ServiceOrder order, OrderPayment payment, String reason) {
+        boolean mock = payment.getChannel() == PaymentChannel.MOCK;
+        OrderRefund refund = new OrderRefund();
+        refund.setRefundNo(generateRefundNo());
+        refund.setPaymentId(payment.getId());
+        refund.setOrderId(order.getId());
+        refund.setAmountFen(payment.getAmountFen());
+        refund.setReason(reason);
+        refund.setStatus(mock ? RefundStatus.SUCCESS : RefundStatus.PROCESSING);
+        if (mock) {
+            refund.setFinishedAt(LocalDateTime.now());
+        } else {
+            refund.setFailReason(PENDING_CHANNEL_REASON);
+        }
+        OrderRefund saved = refundRepository.save(refund);
+        long refunded = order.getRefundedFen() == null ? 0L : order.getRefundedFen();
+        order.setRefundedFen(refunded + payment.getAmountFen());
+        orderRepository.save(order);
+        return saved;
     }
 
     private ServiceOrder requireOrder(Long orderId) {
@@ -105,6 +156,12 @@ public class RefundService {
 
     private String generateRefundNo() {
         String base = "RF" + LocalDateTime.now().format(REFUND_NO_FORMATTER);
-        return base + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+        for (int i = 0; i < 5; i++) {
+            String candidate = base + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
+            if (!refundRepository.existsByRefundNo(candidate)) {
+                return candidate;
+            }
+        }
+        throw new BizException(50001, "退款单号生成失败，请稍后重试", HttpStatus.INTERNAL_SERVER_ERROR);
     }
 }

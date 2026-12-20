@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 平台参数中心：抽成比例、结算周期、可约时段粒度、订单超时等。
@@ -53,8 +54,13 @@ public class PlatformConfigService {
     public static final String SETTLEMENT_HOLD_DAYS = "settlement.hold_days";
     public static final String PAYMENT_TIMEOUT_MINUTES = "payment.pay_timeout_minutes";
     public static final String WORKER_OFFER_TIMEOUT_MINUTES = "order.worker_offer_timeout_minutes";
+    /** 订单完成后可发起投诉的售后窗口天数，与结算冻结期解耦。 */
+    public static final String COMPLAINT_WINDOW_DAYS = "complaint.window_days";
 
     private static final String MODE_PICK_SLOT = "PICK_SLOT";
+    /** 已停用或尚未接入业务的参数，禁止在管理端修改以免误导。 */
+    private static final Set<String> READ_ONLY_KEYS = Set.of(
+            BOOKING_MODE, "order.cancel_fee_fen", "settlement.cycle", "settlement.time", "settlement.channel");
 
     private final PlatformConfigRepository configRepository;
     private final AuditLogService auditLogService;
@@ -70,7 +76,11 @@ public class PlatformConfigService {
     public PlatformConfigResponse update(String key, PlatformConfigUpdateRequest request, AuthUser operator) {
         PlatformConfig config = configRepository.findById(key)
                 .orElseThrow(() -> new BizException(40400, "配置项不存在", HttpStatus.NOT_FOUND));
+        if (READ_ONLY_KEYS.contains(key)) {
+            throw new BizException(10001, "该参数已停用或暂未接入业务，不支持修改");
+        }
         String value = request.configValue().trim();
+        validateKeyValue(key, config.getValueType(), value);
         validateValue(key, config.getValueType(), value);
         config.setConfigValue(value);
         config.setUpdatedBy(operator.id());
@@ -165,6 +175,12 @@ public class PlatformConfigService {
         return value <= 0 ? 30 : value;
     }
 
+    /** 订单完成后可发起投诉的售后窗口天数，默认 7 天。 */
+    public int complaintWindowDays() {
+        int value = intValue(COMPLAINT_WINDOW_DAYS, 7);
+        return value < 0 ? 7 : value;
+    }
+
     public String stringValue(String key, String defaultValue) {
         return configRepository.findById(key)
                 .map(PlatformConfig::getConfigValue)
@@ -193,6 +209,35 @@ public class PlatformConfigService {
             return new BigDecimal(stringValue(key, defaultValue.toPlainString()).trim());
         } catch (NumberFormatException ex) {
             return defaultValue;
+        }
+    }
+
+    /** 参数的业务取值约束：避免落入类型合法但业务上不合理的值。 */
+    private void validateKeyValue(String key, String valueType, String value) {
+        if ("INT".equals(valueType)) {
+            int parsed;
+            try {
+                parsed = Integer.parseInt(value);
+            } catch (NumberFormatException ex) {
+                return;
+            }
+            if (SLOT_MINUTES.equals(key)) {
+                if (parsed <= 0 || parsed > 60 || 60 % parsed != 0) {
+                    throw new BizException(10001, "时段粒度必须是能整除 60 的正整数（分钟）");
+                }
+            } else if (COMPLAINT_WINDOW_DAYS.equals(key)) {
+                if (parsed > 365) {
+                    throw new BizException(10001, "投诉售后窗口天数不能超过 365 天");
+                }
+            } else if (WORKER_OFFER_TIMEOUT_MINUTES.equals(key) && (parsed <= 0 || parsed > 1440)) {
+                throw new BizException(10001, "接单邀请超时时间必须在 1 到 1440 分钟之间");
+            } else if (PAYMENT_TIMEOUT_MINUTES.equals(key) && (parsed <= 0 || parsed > 1440)) {
+                throw new BizException(10001, "支付超时时间必须在 1 到 1440 分钟之间");
+            } else if (MAX_ACTIVE_PER_USER.equals(key) && (parsed <= 0 || parsed > 100)) {
+                throw new BizException(10001, "在途订单上限必须在 1 到 100 之间");
+            } else if (ADVANCE_DAYS.equals(key) && (parsed <= 0 || parsed > 90)) {
+                throw new BizException(10001, "可提前预约天数必须在 1 到 90 之间");
+            }
         }
     }
 

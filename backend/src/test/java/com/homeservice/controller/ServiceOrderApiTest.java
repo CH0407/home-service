@@ -1,13 +1,17 @@
 package com.homeservice.controller;
 
+import com.homeservice.common.BizException;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.entity.enums.StaffStatus;
+import com.homeservice.entity.enums.UserRole;
+import com.homeservice.repository.OrderRefundRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.security.AuthUser;
 import com.homeservice.service.ServiceOrderService;
 import com.homeservice.support.ServiceOrderMockDataInitializer;
 import com.homeservice.support.ServiceOrderMockDataInitializer.Fixtures;
@@ -25,10 +29,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -59,6 +65,9 @@ class ServiceOrderApiTest {
 
     @Autowired
     private ServiceItemRepository itemRepository;
+
+    @Autowired
+    private OrderRefundRepository refundRepository;
 
     @Autowired
     private ServiceOrderService orderService;
@@ -546,8 +555,8 @@ class ServiceOrderApiTest {
     }
 
     @Test
-    @DisplayName("EX-02：同项目同时段两笔订单（不同人员）确认其一后另一笔自动取消")
-    void confirm_competingItemOrders_shouldAutoCancelOther() throws Exception {
+    @DisplayName("同项目同时段不同人员订单互不占用，均可确认接单")
+    void confirm_sameItemSlotDifferentStaff_shouldNotCancelOther() throws Exception {
         LocalDateTime slot = futureSlot();
         Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), slot);
         Long second = createOrder(data.tokenCustomer2(), data.onSale().getId(), data.staff2().getId(), slot);
@@ -557,9 +566,13 @@ class ServiceOrderApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
 
-        ServiceOrder loser = orderRepository.findById(second).orElseThrow();
-        assertThat(loser.getStatus()).isEqualTo(OrderStatus.CANCELLED);
-        assertThat(loser.getCancelReason()).contains("自动取消");
+        ServiceOrder other = orderRepository.findById(second).orElseThrow();
+        assertThat(other.getStatus()).isEqualTo(OrderStatus.PENDING_CONFIRM);
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", second)
+                        .header(AUTH, bearer(data.tokenStaff2())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CONFIRMED"));
     }
 
     // ------------------------------------------------------------------
@@ -675,6 +688,91 @@ class ServiceOrderApiTest {
 
         assertThat(staffRepository.findById(data.staff1().getId()).orElseThrow().getStatus())
                 .isEqualTo(StaffStatus.BOOKED);
+    }
+
+    @Test
+    @DisplayName("确认接单：接单邀请已过期时不能确认，返回 80002")
+    void confirm_expiredOffer_shouldReturn80002() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        jdbcTemplate.update("update service_order set offer_expires_at = ? where id = ?",
+                LocalDateTime.now().minusMinutes(1), orderId);
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
+    }
+
+    @Test
+    @DisplayName("已支付订单改派后被拒绝：自动全额退款，不产生资金卡死")
+    void reassignThenReject_paidOrder_shouldAutoRefund() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", orderId)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        payMock(orderId);
+
+        orderService.reassign(adminUser(), orderId, data.staff2().getId());
+        mockMvc.perform(post("/api/v1/orders/{id}/rejection", orderId)
+                        .header(AUTH, bearer(data.tokenStaff2()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"临时无法上门\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("REJECTED"));
+        entityManager.flush();
+        entityManager.clear();
+
+        ServiceOrder order = orderRepository.findById(orderId).orElseThrow();
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
+        assertThat(order.getRefundedFen()).isEqualTo(10000L);
+        var refunds = refundRepository.findByOrderIdOrderByCreatedAtDesc(orderId);
+        assertThat(refunds).hasSize(1);
+        assertThat(refunds.get(0).getAmountFen()).isEqualTo(10000L);
+        assertThat(refunds.get(0).getStatus().name()).isEqualTo("SUCCESS");
+    }
+
+    @Test
+    @DisplayName("待确认订单已过预约开始时间仍可免费取消")
+    void cancel_pendingOrderPastStart_shouldSucceed() throws Exception {
+        Long orderId = createOrder(data.tokenCustomer1(), data.onSale().getId(),
+                data.staff1().getId(), futureSlot());
+        jdbcTemplate.update("update service_order set service_start_at = ? where id = ?",
+                LocalDateTime.now().minusMinutes(10), orderId);
+        entityManager.flush();
+        entityManager.clear();
+
+        mockMvc.perform(post("/api/v1/orders/{id}/cancellations", orderId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"临时取消\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.cancelFeeFen").value(0));
+    }
+
+    @Test
+    @DisplayName("改派：新人员完整时段与该人员已确认订单重叠时返回 80002")
+    void reassign_overlappingStaffInterval_shouldReturn80002() throws Exception {
+        LocalDateTime slot = futureSlot();
+        Long first = createOrder(data.tokenCustomer1(), data.onSale().getId(), data.staff1().getId(), slot);
+        mockMvc.perform(post("/api/v1/orders/{id}/confirmation", first)
+                        .header(AUTH, bearer(data.tokenStaff1())))
+                .andExpect(status().isOk());
+        Long second = createOrder(data.tokenCustomer2(), data.onSale().getId(), data.staff2().getId(),
+                slot.plusMinutes(30));
+
+        assertThatThrownBy(() -> orderService.reassign(adminUser(), second, data.staff1().getId()))
+                .isInstanceOf(BizException.class)
+                .extracting(ex -> ((BizException) ex).getCode())
+                .isEqualTo(80002);
+    }
+
+    private AuthUser adminUser() {
+        return new AuthUser(data.admin().getId(), data.admin().getPhone(), UserRole.ADMIN, "jti", Instant.now());
     }
 
     private Long createOnSaleItem(String name) {

@@ -30,6 +30,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 服务人员档案。 */
 @Service
@@ -40,6 +41,9 @@ public class StaffService {
 
     private static final List<StaffStatus> PUBLIC_STATUSES =
             List.of(StaffStatus.IDLE, StaffStatus.BOOKED, StaffStatus.SERVED);
+    /** 已占用服务人员完整时段的订单状态。 */
+    private static final Set<OrderStatus> OCCUPIED_STATUSES =
+            Set.of(OrderStatus.CONFIRMED, OrderStatus.IN_SERVICE, OrderStatus.COMPLETION_PENDING);
     private static final String SORT_RANK = "rank";
     private static final String SORT_DEFAULT = "default";
 
@@ -144,10 +148,14 @@ public class StaffService {
             throw new BizException(70002, "该账号已有人员档案", HttpStatus.CONFLICT);
         }
 
+        StaffStatus initialStatus = request.status() == null ? StaffStatus.IDLE : request.status();
+        if (initialStatus == StaffStatus.BOOKED || initialStatus == StaffStatus.SERVED) {
+            throw new BizException(2001, "BOOKED/SERVED 状态由订单履约自动维护，不能手工创建", HttpStatus.CONFLICT);
+        }
         Staff staff = new Staff();
         staff.setUserId(request.userId());
         applyRequest(staff, request);
-        staff.setStatus(request.status() == null ? StaffStatus.IDLE : request.status());
+        staff.setStatus(initialStatus);
         staff.setHireDate(LocalDate.now());
         staff.setServedCount(0);
         staff.setBlockedFlag(Boolean.FALSE);
@@ -167,7 +175,13 @@ public class StaffService {
 
         staff.setUserId(request.userId());
         applyRequest(staff, request);
-        if (request.status() != null) {
+        if (request.status() != null && request.status() != staff.getStatus()) {
+            if (request.status() == StaffStatus.BOOKED || request.status() == StaffStatus.SERVED) {
+                throw new BizException(2001, "BOOKED/SERVED 状态由订单履约自动维护，不能手工修改", HttpStatus.CONFLICT);
+            }
+            if (orderRepository.existsByStaffIdAndStatusIn(staff.getId(), OCCUPIED_STATUSES)) {
+                throw new BizException(2001, "该服务人员存在服务中或已确认的在途订单，不可修改状态", HttpStatus.CONFLICT);
+            }
             staff.setStatus(request.status());
         }
         return StaffResponse.from(staffRepository.save(staff));
@@ -188,7 +202,7 @@ public class StaffService {
         List<Staff> served = staffRepository.findByStatus(StaffStatus.SERVED);
         int recycled = 0;
         for (Staff staff : served) {
-            if (orderRepository.existsByStaffIdAndStatus(staff.getId(), OrderStatus.CONFIRMED)) {
+            if (orderRepository.existsByStaffIdAndStatusIn(staff.getId(), OCCUPIED_STATUSES)) {
                 continue;
             }
             staff.setStatus(statusMachine.link(staff.getStatus(), StaffAction.RECYCLE));

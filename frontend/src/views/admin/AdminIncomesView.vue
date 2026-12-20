@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import PageHeader from '@/components/PageHeader.vue'
 import StatusTag from '@/components/StatusTag.vue'
@@ -9,9 +9,15 @@ import { ElMessage } from 'element-plus'
 import { listAdminStaff } from '@/api/staff'
 import { INCOME_STATUS } from '@/utils/constants'
 import { fenToYuan, parsePositiveId } from '@/utils'
+import { useAuthStore } from '@/stores/auth'
 
 /** 结算明细：支付成功且完成 7 天冻结后生成，管理员在此登记线下打款。 */
 const route = useRoute()
+const auth = useAuthStore()
+const canPayout = computed(() => {
+  if (auth.role === 'SUPER_ADMIN') return true
+  return (auth.user?.permissions || []).includes('settlement:payout')
+})
 const { rows, total, loading, query, load, search, reset, changePage } = useList(listAdminIncomes, {
   staffId: '',
   status: '',
@@ -166,7 +172,7 @@ onMounted(() => {
         </el-table-column>
         <el-table-column label="操作" width="110">
           <template #default="{ row }">
-            <el-button v-if="row.status === 'PENDING'" link type="primary" @click="openPayout(row)">
+            <el-button v-if="row.status === 'PENDING' && canPayout" link type="primary" @click="openPayout(row)">
               登记打款
             </el-button>
             <span v-else>{{ row.payoutReference || '已登记' }}</span>

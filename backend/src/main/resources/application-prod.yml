@@ -11,6 +11,16 @@ spring:
     validate-on-migrate: true
 
 app:
+  # 生产 HTTPS 由 Nginx/负载均衡终结 TLS，启动前必须配置：
+  #   TLS_TERMINATED=true
+  #   APP_PUBLIC_BASE_URL=https://你的域名
+  #   ID_CARD_ENCRYPTION_KEY=<至少 32 字节随机密钥，可用 openssl rand -base64 48 生成>
+  # 示例反向代理配置见 deploy/nginx-https.conf.example
+  security:
+    tls-terminated: ${TLS_TERMINATED:false}
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8081}
+  crypto:
+    id-card-key: ${ID_CARD_ENCRYPTION_KEY:dev-only-id-card-key-change-me-32bytes}
   providers:
     payment-mode: ${PAYMENT_PROVIDER_MODE:disabled}
     sms-mode: ${SMS_PROVIDER_MODE:disabled}

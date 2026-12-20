@@ -15,6 +15,8 @@ public interface OrderPaymentRepository extends JpaRepository<OrderPayment, Long
 
     List<OrderPayment> findByOrderIdOrderByCreatedAtDesc(Long orderId);
 
+    List<OrderPayment> findByOrderIdAndStatus(Long orderId, PaymentStatus status);
+
     Optional<OrderPayment> findByPaymentNo(String paymentNo);
 
     Optional<OrderPayment> findByIdAndOrderId(Long id, Long orderId);

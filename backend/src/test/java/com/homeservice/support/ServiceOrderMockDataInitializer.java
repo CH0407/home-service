@@ -3,6 +3,7 @@ package com.homeservice.support;
 import com.homeservice.entity.ServiceCategory;
 import com.homeservice.entity.ServiceItem;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.StaffSchedule;
 import com.homeservice.entity.StaffServiceCategory;
 import com.homeservice.entity.SysUser;
 import com.homeservice.entity.enums.Gender;
@@ -13,6 +14,7 @@ import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.ServiceCategoryRepository;
 import com.homeservice.repository.ServiceItemRepository;
 import com.homeservice.repository.StaffRepository;
+import com.homeservice.repository.StaffScheduleRepository;
 import com.homeservice.repository.StaffServiceCategoryRepository;
 import com.homeservice.repository.SysUserRepository;
 import com.homeservice.security.JwtService;
@@ -21,7 +23,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /** 订单接口测试夹具：上架/下架项目、两名客户、两名服务人员与管理员。 */
 @Component
@@ -36,6 +40,7 @@ public class ServiceOrderMockDataInitializer {
     private final ServiceCategoryRepository categoryRepository;
     private final ServiceItemRepository itemRepository;
     private final StaffServiceCategoryRepository staffServiceCategoryRepository;
+    private final StaffScheduleRepository scheduleRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -58,6 +63,8 @@ public class ServiceOrderMockDataInitializer {
         SysUser staffUser2 = createUser("131" + suffix, "服务人员二", UserRole.STAFF);
         Staff staff2 = createStaff(staffUser2, "服务人员二", category);
         SysUser admin = createUser("132" + suffix, "订单管理员", UserRole.ADMIN);
+        createDefaultSchedules(staff1);
+        createDefaultSchedules(staff2);
 
         return new Fixtures(category, onSale, offShelf, customer1, customer2, staffUser1, staffUser2, admin,
                 staff1, staff2, token(customer1), token(customer2), token(staffUser1), token(staffUser2),
@@ -95,6 +102,25 @@ public class ServiceOrderMockDataInitializer {
         mapping.setCategoryId(category.getId());
         staffServiceCategoryRepository.save(mapping);
         return staff;
+    }
+
+    /** 客户下单要求所选人员当天有排班窗口，夹具为人员预置未来 15 天的全天班次。 */
+    private void createDefaultSchedules(Staff staff) {
+        LocalDate today = LocalDate.now();
+        for (int day = 0; day <= 15; day++) {
+            LocalDate workDate = today.plusDays(day);
+            saveSchedule(staff, workDate, LocalTime.of(0, 0), LocalTime.of(12, 0));
+            saveSchedule(staff, workDate, LocalTime.of(12, 0), LocalTime.of(23, 30));
+        }
+    }
+
+    private void saveSchedule(Staff staff, LocalDate workDate, LocalTime start, LocalTime end) {
+        StaffSchedule schedule = new StaffSchedule();
+        schedule.setStaffId(staff.getId());
+        schedule.setWorkDate(workDate);
+        schedule.setStartTime(start);
+        schedule.setEndTime(end);
+        scheduleRepository.save(schedule);
     }
 
     private ServiceItem createItem(ServiceCategory category, String name, ServiceItemStatus status) {

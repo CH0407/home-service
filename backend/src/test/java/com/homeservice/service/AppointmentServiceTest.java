@@ -10,6 +10,7 @@ import com.homeservice.entity.enums.AppointmentStatus;
 import com.homeservice.entity.enums.ServiceItemStatus;
 import com.homeservice.repository.AppointmentRepository;
 import com.homeservice.repository.ServiceItemRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,8 +57,16 @@ class AppointmentServiceTest {
     @Mock
     private ServiceOrderService orderService;
 
+    @Mock
+    private PlatformConfigService configService;
+
     @InjectMocks
     private AppointmentService appointmentService;
+
+    @BeforeEach
+    void setUp() {
+        lenient().when(configService.advanceDays()).thenReturn(14);
+    }
 
     @Test
     @DisplayName("列表：按当前用户过滤，空白关键词转为 null")

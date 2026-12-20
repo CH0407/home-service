@@ -18,6 +18,7 @@ import {
   Lock,
   Trophy,
   Memo,
+  Download,
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -64,7 +65,8 @@ const groups = computed(() => {
       title: '财务与数据',
       items: [
         { path: '/admin/statistics', label: '数据统计', icon: DataAnalysis },
-        { path: '/admin/incomes', label: '结算明细', icon: Wallet, permissions: ['order:view_all'] },
+        { path: '/admin/data', label: '数据查看与导出', icon: Download },
+        { path: '/admin/incomes', label: '结算明细', icon: Wallet, permissions: ['settlement:view'] },
         { path: '/admin/platform-configs', label: '平台参数', icon: Setting },
       ],
     },

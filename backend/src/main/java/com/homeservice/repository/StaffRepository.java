@@ -4,7 +4,9 @@ import com.homeservice.entity.Staff;
 import com.homeservice.entity.enums.StaffStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,6 +20,11 @@ import java.util.Optional;
 public interface StaffRepository extends JpaRepository<Staff, Long> {
 
     Optional<Staff> findByUserId(Long userId);
+
+    /** 锁定人员行，串行化同一人员的接单、改派与改约时段校验。 */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Staff s where s.id = :id")
+    Optional<Staff> findByIdForUpdate(@Param("id") Long id);
 
     boolean existsByUserId(Long userId);
 

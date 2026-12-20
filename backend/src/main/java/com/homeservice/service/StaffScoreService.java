@@ -116,18 +116,22 @@ public class StaffScoreService {
     }
 
     private Map<String, Object> parseDetail(String json) {
-        if (json == null || json.isBlank()) {
+        if (json == null || json.isBlank() || "null".equals(json.trim())) {
             return Map.of();
         }
         try {
-            return jsonMapper.readValue(json, new TypeReference<Map<String, Object>>() {
+            Map<String, Object> parsed = jsonMapper.readValue(json, new TypeReference<Map<String, Object>>() {
             });
+            return parsed == null ? Map.of() : parsed;
         } catch (RuntimeException ex) {
             return Map.of();
         }
     }
 
     private double numberValue(Map<String, Object> detail, String key) {
+        if (detail == null) {
+            return 0;
+        }
         Object value = detail.get(key);
         return value instanceof Number number ? number.doubleValue() : 0;
     }
@@ -175,12 +179,15 @@ public class StaffScoreService {
         BigDecimal newScore = request.score().setScale(2, RoundingMode.HALF_UP);
         score.setScore(newScore);
         score.setLevel(computeLevel(newScore));
-        if (request.detailJson() != null) {
+        if (request.detailJson() != null && !request.detailJson().isNull()) {
             score.setDetailJson(request.detailJson().toString());
+        } else if (score.getDetailJson() == null || score.getDetailJson().isBlank()
+                || "null".equals(score.getDetailJson().trim())) {
+            // 避免 JSON null 落库导致信用详情读取失败，空明细统一存为空对象
+            score.setDetailJson("{}");
         }
-        if (request.frozen() != null) {
-            score.setFrozen(request.frozen());
-        }
+        // 手工调分默认冻结，避免次日自动重算覆盖人工调整结果；如确需恢复自动重算可显式传 frozen=false
+        score.setFrozen(request.frozen() == null ? Boolean.TRUE : request.frozen());
         scoreRepository.save(score);
 
         if (oldScore == null || oldScore.compareTo(newScore) != 0) {

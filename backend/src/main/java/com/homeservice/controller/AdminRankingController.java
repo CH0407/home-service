@@ -58,6 +58,7 @@ public class AdminRankingController {
     }
 
     @PutMapping("/profiles/{userId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') and hasAuthority('ranking:manage')")
     public ApiResponse<StaffProfileResponse> updateProfile(@PathVariable Long userId,
                                                            @Valid @RequestBody StaffProfileUpdateRequest request,
                                                            @AuthenticationPrincipal AuthUser operator) {
@@ -80,6 +81,7 @@ public class AdminRankingController {
     }
 
     @PutMapping("/scores/{userId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN') and hasAuthority('ranking:manage')")
     public ApiResponse<StaffScoreResponse> updateScore(@PathVariable Long userId,
                                                        @Valid @RequestBody StaffScoreUpdateRequest request,
                                                        @AuthenticationPrincipal AuthUser operator) {

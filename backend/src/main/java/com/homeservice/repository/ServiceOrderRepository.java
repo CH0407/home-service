@@ -24,9 +24,23 @@ public interface ServiceOrderRepository extends JpaRepository<ServiceOrder, Long
 
     boolean existsByAddressId(Long addressId);
 
+    boolean existsByAddressIdAndStatusIn(Long addressId, Collection<OrderStatus> statuses);
+
+    /** 解除历史订单对地址簿的引用，保留订单上的地址快照。 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update ServiceOrder o set o.addressId = null where o.addressId = :addressId")
+    int detachAddress(@Param("addressId") Long addressId);
+
     boolean existsByItemId(Long itemId);
 
     boolean existsByStaffId(Long staffId);
+
+    boolean existsByStaffIdAndStatusIn(Long staffId, Collection<OrderStatus> statuses);
+
+    boolean existsByStaffIdAndStatusInAndIdNot(Long staffId, Collection<OrderStatus> statuses, Long id);
+
+    long countByStaffIdAndStatusAndCancelledBy(Long staffId, OrderStatus status,
+                                               OperatorType cancelledBy);
 
     boolean existsByUserIdAndItemIdAndStatusIn(Long userId, Long itemId, Collection<OrderStatus> statuses);
 

@@ -46,6 +46,7 @@ public class PaymentService {
 
     private final ServiceOrderRepository orderRepository;
     private final OrderPaymentRepository paymentRepository;
+    private final RefundService refundService;
     /** 已注册的渠道网关；未接入的渠道（微信/支付宝）不会出现在这里，支付单保持待支付。 */
     private final List<PaymentGateway> paymentGateways;
 
@@ -69,6 +70,12 @@ public class PaymentService {
         }
         if (paymentRepository.existsByOrderIdAndStatus(orderId, PaymentStatus.SUCCESS)) {
             throw new BizException(150002, "该订单已支付成功", HttpStatus.CONFLICT);
+        }
+        // 同一订单只保留一笔待支付单：旧待支付单关闭，避免真实渠道下多笔支付同时成功造成重复扣款。
+        for (OrderPayment pending : paymentRepository.findByOrderIdAndStatus(orderId, PaymentStatus.PENDING)) {
+            pending.setStatus(PaymentStatus.FAILED);
+            pending.setFailReason("已被新的支付请求替代");
+            paymentRepository.save(pending);
         }
 
         OrderPayment payment = new OrderPayment();
@@ -119,7 +126,7 @@ public class PaymentService {
                 .toList();
     }
 
-    /** 渠道回调：验签 + 幂等；同一订单最多一笔成功支付由唯一索引兜底。 */
+    /** 渠道回调：验签 + 幂等；锁订单行校验订单状态，已关闭/重复支付自动登记退款。 */
     @Transactional(rollbackFor = Exception.class)
     public PaymentResponse callback(PaymentCallbackRequest request) {
         verifySignature(request);
@@ -134,25 +141,46 @@ public class PaymentService {
         if (!payment.getAmountFen().equals(request.amountFen())) {
             throw new BizException(150001, "支付金额与订单金额不一致", HttpStatus.CONFLICT);
         }
+        // 与取消/退款共用订单行锁，串行化回调与订单状态变更。
+        ServiceOrder order = orderRepository.findByIdForUpdate(payment.getOrderId())
+                .orElseThrow(() -> new BizException(80001, "订单不存在", HttpStatus.NOT_FOUND));
 
         payment.setExternalTradeNo(request.externalTradeNo());
-        if (request.status() == PaymentStatus.SUCCESS) {
-            payment.setStatus(PaymentStatus.SUCCESS);
-            payment.setPaidAt(LocalDateTime.now());
-            payment.setFailReason(null);
-        } else {
+        if (request.status() == PaymentStatus.FAILED) {
             payment.setStatus(PaymentStatus.FAILED);
             payment.setFailReason("渠道返回支付失败");
+            paymentRepository.saveAndFlush(payment);
+            return PaymentResponse.from(payment);
         }
+
+        boolean duplicatePaid = paymentRepository.existsByOrderIdAndStatus(payment.getOrderId(), PaymentStatus.SUCCESS);
+        payment.setPaidAt(LocalDateTime.now());
+        payment.setFailReason(null);
+        if (duplicatePaid) {
+            // 同一订单已有其他成功支付单，本笔属于重复扣款：不置为 SUCCESS（唯一索引兜底），直接登记退款。
+            payment.setStatus(PaymentStatus.FAILED);
+            payment.setFailReason("订单已由其他支付单完成支付，重复支付自动登记退款");
+            paymentRepository.saveAndFlush(payment);
+            refundService.issueStandaloneRefund(order, payment, "重复支付自动退款");
+            return PaymentResponse.from(payment);
+        }
+        payment.setStatus(PaymentStatus.SUCCESS);
         try {
             paymentRepository.saveAndFlush(payment);
         } catch (DataIntegrityViolationException ex) {
             throw new BizException(150002, "该订单已支付成功", HttpStatus.CONFLICT);
         }
+        if (order.getStatus() != OrderStatus.CONFIRMED) {
+            // 订单在支付完成前已被取消/关闭：资金到账后自动登记全额退款，避免无服务扣款。
+            refundService.issueRefund(order, payment.getAmountFen(), "订单已关闭后到账自动退款", null);
+        }
         return PaymentResponse.from(payment);
     }
 
     private void verifySignature(PaymentCallbackRequest request) {
+        if (request.sign() == null || request.sign().isBlank()) {
+            throw new BizException(150004, "支付回调验签失败", HttpStatus.BAD_REQUEST);
+        }
         String payload = request.paymentNo() + "|" + request.externalTradeNo() + "|"
                 + request.amountFen() + "|" + request.status().name();
         String expected = hmac(payload);

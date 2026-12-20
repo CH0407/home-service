@@ -29,6 +29,7 @@ onMounted(load)
             <el-option label="订单" value="ORDER" />
             <el-option label="服务项目" value="ITEM" />
             <el-option label="退款" value="REFUND" />
+            <el-option label="数据导出" value="DATA" />
           </el-select>
         </el-form-item>
         <el-form-item>

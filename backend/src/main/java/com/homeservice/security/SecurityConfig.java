@@ -60,6 +60,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/phone-codes").permitAll()
                         // 支付渠道服务端回调：必须验签 + 幂等（EX-04）
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/callback").permitAll()
+                        // 服务人员专属「我的项目」需登录，避免被公开项目通配规则放行后由方法级鉴权返回 403
+                        .requestMatchers(HttpMethod.GET, "/api/v1/service-items/mine").authenticated()
                         // 公开浏览：分类、上架项目、已公开人员
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/service-categories",

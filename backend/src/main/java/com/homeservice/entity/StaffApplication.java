@@ -39,8 +39,8 @@ public class StaffApplication extends BaseEntity {
     @Column(name = "phone", nullable = false, length = 20)
     private String phone;
 
-    /** 身份证号，敏感字段，展示需脱敏。 */
-    @Column(name = "id_card", nullable = false, length = 18)
+    /** 身份证号，AES-GCM 加密存储（历史明文兼容），展示需脱敏。 */
+    @Column(name = "id_card", nullable = false, length = 255)
     private String idCard;
 
     @Column(name = "service_type", nullable = false, length = 100)

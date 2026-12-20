@@ -185,7 +185,7 @@ public class StaffScheduleService {
             while (!cursor.plusMinutes(duration).isAfter(windowEnd)) {
                 LocalDateTime slotStart = cursor;
                 LocalDateTime serviceEnd = cursor.plusMinutes(duration);
-                boolean free = slotStart.isAfter(earliest) && occupied.stream()
+                boolean free = !slotStart.isBefore(earliest) && occupied.stream()
                         .noneMatch(range -> slotStart.isBefore(range[1]) && range[0].isBefore(serviceEnd));
                 slots.add(new StaffSlotResponse(slotStart, serviceEnd, free));
                 cursor = cursor.plusMinutes(step);
@@ -195,16 +195,24 @@ public class StaffScheduleService {
     }
 
     /**
-     * 下单/改约/改派校验：人员已排班时，所选时段必须落在某个可约窗口内且与该人员已有订单不重叠。
-     *
-     * <p>未排班的人员不做窗口限制（管理员派单与历史数据兼容），但仍校验订单时间不冲突。</p>
+     * 客户下单/改约校验：所选时段必须落在该人员当天的排班窗口内，且与该人员已有订单不重叠。
      */
     public void validateBooking(Long staffId, LocalDateTime startAt, LocalDateTime endAt) {
-        validateBooking(staffId, startAt, endAt, null);
+        validateBooking(staffId, startAt, endAt, null, false);
     }
 
-    /** 改约/改派时排除订单自身，避免把自己的订单判成冲突。 */
+    /** 改约时排除订单自身，避免把自己的订单判成冲突；仍要求落在排班窗口内。 */
     public void validateBooking(Long staffId, LocalDateTime startAt, LocalDateTime endAt, Long excludeOrderId) {
+        validateBooking(staffId, startAt, endAt, excludeOrderId, false);
+    }
+
+    /** 管理员改派可对未排班人员派单（兼容存量人员），客户自助预约不允许绕过排班。 */
+    public void validateBookingForAdmin(Long staffId, LocalDateTime startAt, LocalDateTime endAt, Long excludeOrderId) {
+        validateBooking(staffId, startAt, endAt, excludeOrderId, true);
+    }
+
+    public void validateBooking(Long staffId, LocalDateTime startAt, LocalDateTime endAt, Long excludeOrderId,
+                                boolean allowUnscheduled) {
         if (staffId == null || startAt == null) {
             return;
         }
@@ -213,34 +221,32 @@ public class StaffScheduleService {
         final LocalDateTime end = rawEnd.isAfter(startAt) ? rawEnd : startAt.plusMinutes(step);
         List<StaffSchedule> windows = scheduleRepository
                 .findByStaffIdAndWorkDateOrderByStartTimeAsc(staffId, startAt.toLocalDate());
-        if (!windows.isEmpty()) {
+        if (windows.isEmpty()) {
+            if (!allowUnscheduled) {
+                throw new BizException(80002, "该服务人员当日未排班，请选择其他日期或服务人员", HttpStatus.CONFLICT);
+            }
+        } else {
             LocalTime startTime = startAt.toLocalTime();
-            LocalTime endTime = end.toLocalTime();
-            boolean sameDay = end.toLocalDate().equals(startAt.toLocalDate());
-            boolean covered = sameDay && windows.stream()
+            // 预约开始时间必须落在当天某个排班窗口内；服务时长允许跨出窗口（如延时服务）
+            boolean covered = windows.stream()
                     .anyMatch(window -> !startTime.isBefore(window.getStartTime())
-                            && !endTime.isAfter(window.getEndTime()));
+                            && startTime.isBefore(window.getEndTime()));
             if (!covered) {
                 throw new BizException(80002, "所选时段不在该服务人员的可约时间内，请重新选择", HttpStatus.CONFLICT);
             }
         }
-        boolean conflict = occupiedIntervals(staffId, startAt.toLocalDate(), step).stream()
-                .anyMatch(range -> startAt.isBefore(range[1]) && range[0].isBefore(end));
-        if (conflict && excludeOrderId != null) {
-            // 改约时把自己排除后再判断一次
-            List<ServiceOrder> others = orderRepository
-                    .findByStaffIdAndStatusInAndServiceStartAtBetween(staffId, ACTIVE_STATUSES,
-                            startAt.toLocalDate().minusDays(1).atStartOfDay(),
-                            startAt.toLocalDate().plusDays(2).atStartOfDay()).stream()
-                    .filter(order -> !order.getId().equals(excludeOrderId))
-                    .toList();
-            conflict = others.stream().anyMatch(order -> {
-                LocalDateTime otherStart = order.getServiceStartAt();
-                LocalDateTime otherEnd = order.getServiceEndAt() == null
-                        ? otherStart.plusMinutes(step) : order.getServiceEndAt();
-                return startAt.isBefore(otherEnd) && otherStart.isBefore(end);
-            });
-        }
+        List<ServiceOrder> others = orderRepository
+                .findByStaffIdAndStatusInAndServiceStartAtBetween(staffId, ACTIVE_STATUSES,
+                        startAt.toLocalDate().minusDays(1).atStartOfDay(),
+                        startAt.toLocalDate().plusDays(2).atStartOfDay()).stream()
+                .filter(order -> excludeOrderId == null || !order.getId().equals(excludeOrderId))
+                .toList();
+        boolean conflict = others.stream().anyMatch(order -> {
+            LocalDateTime otherStart = order.getServiceStartAt();
+            LocalDateTime otherEnd = order.getServiceEndAt() == null
+                    ? otherStart.plusMinutes(step) : order.getServiceEndAt();
+            return startAt.isBefore(otherEnd) && otherStart.isBefore(end);
+        });
         if (conflict) {
             throw new BizException(80002, "该服务人员此时段已被占用，请选择其他时段", HttpStatus.CONFLICT);
         }
@@ -295,8 +301,8 @@ public class StaffScheduleService {
         LocalDateTime end = LocalDateTime.of(schedule.getWorkDate(), schedule.getEndTime());
         boolean occupied = orderRepository.findByStaffIdAndStatusInAndServiceStartAtBetween(
                         schedule.getStaffId(), ACTIVE_STATUSES,
-                        schedule.getWorkDate().atStartOfDay(),
-                        schedule.getWorkDate().plusDays(1).atStartOfDay())
+                        schedule.getWorkDate().minusDays(1).atStartOfDay(),
+                        schedule.getWorkDate().plusDays(2).atStartOfDay())
                 .stream()
                 .anyMatch(order -> {
                     LocalDateTime orderStart = order.getServiceStartAt();

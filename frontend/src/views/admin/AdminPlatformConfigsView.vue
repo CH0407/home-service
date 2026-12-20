@@ -18,6 +18,18 @@ const canEdit = computed(() => {
   return (auth.user?.permissions || []).includes('platform:config')
 })
 
+// 已停用或暂未接入业务的参数，与后端 PlatformConfigService.READ_ONLY_KEYS 保持一致
+const READ_ONLY_KEYS = new Set([
+  'booking.mode',
+  'order.cancel_fee_fen',
+  'settlement.cycle',
+  'settlement.time',
+  'settlement.channel',
+])
+function isReadOnly(key) {
+  return READ_ONLY_KEYS.has(key)
+}
+
 async function load() {
   loading.value = true
   try {
@@ -73,7 +85,7 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="当前值" width="180">
           <template #default="{ row }">
-            <el-input v-model="edits[row.configKey]" :disabled="!canEdit" />
+            <el-input v-model="edits[row.configKey]" :disabled="!canEdit || isReadOnly(row.configKey)" />
           </template>
         </el-table-column>
         <el-table-column label="最后修改" width="170">
@@ -81,8 +93,9 @@ onMounted(load)
         </el-table-column>
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
+            <span v-if="isReadOnly(row.configKey)" class="readonly">已停用</span>
             <el-button
-              v-if="canEdit"
+              v-else-if="canEdit"
               link
               type="primary"
               :loading="savingKey === row.configKey"

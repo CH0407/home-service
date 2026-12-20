@@ -28,9 +28,9 @@ public record StaffApplicationResponse(
         LocalDateTime submittedAt
 ) {
 
-    public static StaffApplicationResponse from(StaffApplication application) {
+    public static StaffApplicationResponse from(StaffApplication application, String plainIdCard) {
         return new StaffApplicationResponse(application.getId(), application.getUserId(), application.getName(),
-                application.getGender(), application.getPhone(), maskIdCard(application.getIdCard()),
+                application.getGender(), application.getPhone(), maskIdCard(plainIdCard),
                 application.getServiceType(), application.getYearsOfExperience(), application.getIntro(),
                 application.getQualifications(), application.getCredentialFiles(),
                 application.getCredentialExpireAt(), application.getStatus(), application.getReviewerId(),

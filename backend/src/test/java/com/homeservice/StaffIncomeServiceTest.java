@@ -104,9 +104,8 @@ class StaffIncomeServiceTest {
     @DisplayName("冻结期满但未支付或仍在冻结期的订单不结算")
     void unpaidAndFrozenOrdersSkipped() {
         orderRepository.save(buildOrder(10000L, completionDate.atTime(10, 0)));
-        orderRepository.save(buildOrder(12000L, LocalDateTime.now().minusDays(2)));
-        createSuccessPayment(orderRepository.findAll().stream()
-                .filter(order -> order.getTotalAmountFen() == 12000L).findFirst().orElseThrow().getId(), 12000L);
+        ServiceOrder frozenOrder = orderRepository.save(buildOrder(12000L, LocalDateTime.now().minusDays(2)));
+        createSuccessPayment(frozenOrder.getId(), 12000L);
 
         assertThat(incomeService.settleEligibleOrders(LocalDate.now())).isZero();
     }

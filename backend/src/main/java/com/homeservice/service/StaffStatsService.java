@@ -8,8 +8,12 @@ import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
 import com.homeservice.entity.StaffProfile;
 import com.homeservice.entity.SysUser;
+import com.homeservice.entity.enums.CompensationType;
+import com.homeservice.entity.enums.ComplaintStatus;
+import com.homeservice.entity.enums.OperatorType;
 import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.entity.enums.ReportStatus;
+import com.homeservice.repository.ComplaintRepository;
 import com.homeservice.repository.EvaluationReportRepository;
 import com.homeservice.repository.EvaluationRepository;
 import com.homeservice.repository.RankingConfigRepository;
@@ -39,9 +43,11 @@ import java.util.Set;
  * <p>数据来源与口径：</p>
  * <ul>
  *   <li>成交：{@code service_order.status = COMPLETED} 的订单；</li>
- *   <li>取消：{@code service_order.status = CANCELLED} 的订单；</li>
+ *   <li>取消：仅统计由服务人员发起（{@code cancelled_by = STAFF}）的 CANCELLED / REJECTED 订单，
+ *       系统超时、客户主动取消不计入服务人员责任；</li>
  *   <li>评分：评价表 {@code evaluation} 中对应成交订单的评分；</li>
- *   <li>举报：{@code evaluation_report} 中管理员标记成立（VALID）的记录；</li>
+ *   <li>举报：{@code evaluation_report} 中管理员标记成立（VALID）的记录，
+ *       以及认定服务人员有责并给予补偿的已结投诉；</li>
  *   <li>资质：{@code staff_profiles.qualification_verified}，已核验记 100 分。</li>
  * </ul>
  *
@@ -71,6 +77,7 @@ public class StaffStatsService {
     private final ServiceOrderRepository orderRepository;
     private final EvaluationRepository evaluationRepository;
     private final EvaluationReportRepository reportRepository;
+    private final ComplaintRepository complaintRepository;
     private final SysUserRepository userRepository;
     private final RankingConfigRepository configRepository;
 
@@ -91,12 +98,18 @@ public class StaffStatsService {
     private StaffStats collect(Staff staff) {
         AntiCheatConfig antiCheat = loadAntiCheatConfig();
         List<ServiceOrder> countedOrders = countableCompletedOrders(staff.getId(), antiCheat.maxOrdersPerCustomer());
-        int cancelledOrders = (int) orderRepository.countByStaffIdAndStatus(staff.getId(), OrderStatus.CANCELLED);
+        // 只把服务人员主动拒单/取消归责到本人；系统超时、客户取消不计入
+        int cancelledOrders = (int) (orderRepository.countByStaffIdAndStatusAndCancelledBy(
+                staff.getId(), OrderStatus.CANCELLED, OperatorType.STAFF)
+                + orderRepository.countByStaffIdAndStatusAndCancelledBy(
+                staff.getId(), OrderStatus.REJECTED, OperatorType.STAFF));
 
         Set<Long> excludedEvaluationIds = validReportedEvaluationIds(staff.getId());
         double[] rating = weightedRating(countedOrders, excludedEvaluationIds, antiCheat);
 
         int reportCount = (int) reportRepository.countByStaffIdAndStatus(staff.getId(), ReportStatus.VALID);
+        reportCount += (int) complaintRepository.countByStaffIdAndStatusInAndCompensationTypeNot(
+                staff.getId(), Set.of(ComplaintStatus.RESOLVED, ComplaintStatus.CLOSED), CompensationType.NONE);
         double qualificationScore = qualificationScore(staff.getUserId());
 
         return new StaffStats(countedOrders.size(), cancelledOrders,

@@ -28,19 +28,44 @@ public class StaffQualificationService {
     private final StaffRepository staffRepository;
     private final NotificationService notificationService;
 
-    @Transactional(rollbackFor = Exception.class)
-    public void bindFromApplication(Staff staff, String serviceType, LocalDate expiresAt) {
+    /** 按申请填写的服务类型统计可匹配的服务分类数量（审核前预校验，避免通过后无法接单）。 */
+    public int countMatchedCategories(String serviceType) {
         List<ServiceCategory> categories = categoryRepository.findAll();
+        int matched = 0;
         for (ServiceCategory category : categories) {
-            if (matches(serviceType, category.getName())
-                    && !mappingRepository.existsByStaffIdAndCategoryId(staff.getId(), category.getId())) {
-                StaffServiceCategory mapping = new StaffServiceCategory();
-                mapping.setStaffId(staff.getId());
-                mapping.setCategoryId(category.getId());
-                mapping.setCredentialExpireAt(expiresAt);
-                mappingRepository.save(mapping);
+            if (matches(serviceType, category.getName())) {
+                matched++;
             }
         }
+        return matched;
+    }
+
+    /**
+     * 绑定/续期服务分类资质：已存在的绑定更新有效期，不产生重复行。
+     *
+     * @return 成功绑定或续期的分类数量
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int bindFromApplication(Staff staff, String serviceType, LocalDate expiresAt) {
+        List<ServiceCategory> categories = categoryRepository.findAll();
+        int bound = 0;
+        for (ServiceCategory category : categories) {
+            if (!matches(serviceType, category.getName())) {
+                continue;
+            }
+            StaffServiceCategory mapping = mappingRepository
+                    .findByStaffIdAndCategoryId(staff.getId(), category.getId())
+                    .orElseGet(() -> {
+                        StaffServiceCategory created = new StaffServiceCategory();
+                        created.setStaffId(staff.getId());
+                        created.setCategoryId(category.getId());
+                        return created;
+                    });
+            mapping.setCredentialExpireAt(expiresAt);
+            mappingRepository.save(mapping);
+            bound++;
+        }
+        return bound;
     }
 
     public void requireSupports(Long staffId, Long categoryId) {
@@ -77,11 +102,22 @@ public class StaffQualificationService {
         if (serviceType == null || categoryName == null) {
             return false;
         }
-        String normalized = serviceType.replace('，', ',');
-        if (normalized.contains(categoryName)) {
+        String normalized = serviceType.trim().replace('，', ',')
+                .replace('、', ',').replace('/', ',').replace(';', ',').replace('；', ',');
+        String target = categoryName.trim();
+        if (target.isEmpty()) {
+            return false;
+        }
+        if (normalized.contains(target)) {
             return true;
         }
-        return normalized.contains("保洁") && categoryName.contains("保洁")
-                || normalized.contains("家电") && categoryName.contains("家电");
+        for (String token : normalized.split(",")) {
+            String trimmed = token.trim();
+            if (!trimmed.isEmpty() && (trimmed.equals(target) || trimmed.contains(target) || target.contains(trimmed))) {
+                return true;
+            }
+        }
+        return normalized.contains("保洁") && target.contains("保洁")
+                || normalized.contains("家电") && target.contains("家电");
     }
 }

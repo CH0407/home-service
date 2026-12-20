@@ -4,6 +4,7 @@ import com.homeservice.common.BizException;
 import com.homeservice.dto.request.AddressRequest;
 import com.homeservice.dto.response.AddressResponse;
 import com.homeservice.entity.UserAddress;
+import com.homeservice.entity.enums.OrderStatus;
 import com.homeservice.repository.ServiceOrderRepository;
 import com.homeservice.repository.UserAddressRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 客户地址簿：本人增删改查与默认地址维护。
@@ -27,6 +29,10 @@ import java.util.List;
 public class AddressService {
 
     private static final int MAX_ADDRESSES = 20;
+    /** 仍可能需要上门的进行中订单状态；历史订单已保存地址快照，不再阻止删除地址簿。 */
+    private static final Set<OrderStatus> ACTIVE_ORDER_STATUSES =
+            Set.of(OrderStatus.PENDING_CONFIRM, OrderStatus.CONFIRMED, OrderStatus.IN_SERVICE,
+                    OrderStatus.COMPLETION_PENDING);
 
     private final UserAddressRepository addressRepository;
     private final ServiceOrderRepository orderRepository;
@@ -80,10 +86,11 @@ public class AddressService {
     @Transactional(rollbackFor = Exception.class)
     public void delete(Long userId, Long id) {
         UserAddress address = findOwned(userId, id);
-        // 订单通过 address_id 外键引用地址簿，已被引用的地址禁止删除，保证历史订单关联不丢失
-        if (orderRepository.existsByAddressId(id)) {
-            throw new BizException(160001, "该地址已被订单引用，无法删除", HttpStatus.CONFLICT);
+        // 仅阻止仍有进行中订单引用的地址；历史订单依赖地址快照展示，可解除引用后删除
+        if (orderRepository.existsByAddressIdAndStatusIn(id, ACTIVE_ORDER_STATUSES)) {
+            throw new BizException(160001, "该地址存在进行中的订单，无法删除", HttpStatus.CONFLICT);
         }
+        orderRepository.detachAddress(id);
         boolean wasDefault = Boolean.TRUE.equals(address.getIsDefault());
         addressRepository.delete(address);
         if (wasDefault) {

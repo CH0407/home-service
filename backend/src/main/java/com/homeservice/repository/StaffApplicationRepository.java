@@ -23,6 +23,8 @@ public interface StaffApplicationRepository extends JpaRepository<StaffApplicati
 
     List<StaffApplication> findByIdIn(Collection<Long> ids);
 
+    List<StaffApplication> findByIdCardIsNotNull();
+
     @Query("""
             select a from StaffApplication a
             where (:status is null or a.status = :status)

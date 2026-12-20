@@ -9,6 +9,9 @@ import com.homeservice.dto.response.ComplaintResponse;
 import com.homeservice.entity.Complaint;
 import com.homeservice.entity.ServiceOrder;
 import com.homeservice.entity.Staff;
+import com.homeservice.entity.SysUser;
+import com.homeservice.entity.UserCoupon;
+import com.homeservice.repository.UserCouponRepository;
 import com.homeservice.entity.enums.CompensationType;
 import com.homeservice.entity.enums.ComplaintStatus;
 import com.homeservice.entity.enums.NotificationRelatedType;
@@ -66,6 +69,7 @@ public class ComplaintService {
     private final NotificationService notificationService;
     private final AuditLogService auditLogService;
     private final PlatformConfigService configService;
+    private final UserCouponRepository couponRepository;
     private final JsonMapper jsonMapper;
 
     /** 客户提交投诉或服务中异常工单；不要求订单已经完成。 */
@@ -80,7 +84,8 @@ public class ComplaintService {
             throw new BizException(80005, "无权投诉该订单", HttpStatus.FORBIDDEN);
         }
         if (!isComplaintable(order)) {
-            throw new BizException(80002, "仅已支付且处于待服务、服务中或完成后 7 天内的订单可发起投诉",
+            throw new BizException(80002, "仅已支付且处于待服务、服务中或完成后 "
+                    + configService.complaintWindowDays() + " 天内的订单可发起投诉",
                     HttpStatus.CONFLICT);
         }
         if (complaintRepository.existsByOrderIdAndStatusIn(orderId, OPEN_STATUSES)) {
@@ -156,11 +161,13 @@ public class ComplaintService {
         }
         complaint.setHandledAt(request.status() == ComplaintStatus.PROCESSING ? null : LocalDateTime.now());
         Complaint saved = complaintRepository.save(complaint);
+        boolean couponIssued = issueCouponIfNeeded(saved);
 
         String compensation = request.compensationType() == CompensationType.NONE
                 ? "无补偿"
                 : (request.compensationType() == CompensationType.RED_PACKET ? "现金红包" : "优惠券")
-                        + " " + fenToYuan(amount) + " 元";
+                        + " " + fenToYuan(amount) + " 元"
+                        + (couponIssued ? "（已发放至用户账户）" : "");
         auditLogService.record(operator, "COMPLAINT", "HANDLE", "COMPLAINT", saved.getId(),
                 "投诉处理：" + saved.getStatus() + "，方案：" + saved.getSolution() + "，补偿：" + compensation);
         notificationService.send(saved.getUserId(), "投诉处理进展",
@@ -186,11 +193,34 @@ public class ComplaintService {
             return true;
         }
         if (order.getStatus() == OrderStatus.COMPLETED && order.getCompletedAt() != null) {
-            return !order.getCompletedAt().plusDays(configService.settlementHoldDays()).isBefore(now);
+            // 投诉售后窗口独立配置，不再与结算冻结天数耦合
+            return !order.getCompletedAt().plusDays(configService.complaintWindowDays()).isBefore(now);
         }
         return order.getStatus() == OrderStatus.CANCELLED
                 && order.getRefundedFen() != null
                 && paidFen(order.getId()) > order.getRefundedFen();
+    }
+
+    /** 投诉结案且选择优惠券补偿时，按投诉工单幂等落库发放记录。 */
+    private boolean issueCouponIfNeeded(Complaint complaint) {
+        boolean closed = complaint.getStatus() == ComplaintStatus.RESOLVED
+                || complaint.getStatus() == ComplaintStatus.CLOSED;
+        if (!closed || complaint.getCompensationType() != CompensationType.COUPON
+                || complaint.getCompensationAmountFen() == null || complaint.getCompensationAmountFen() <= 0) {
+            return false;
+        }
+        if (couponRepository.existsByComplaintId(complaint.getId())) {
+            return false;
+        }
+        UserCoupon coupon = new UserCoupon();
+        coupon.setUserId(complaint.getUserId());
+        coupon.setComplaintId(complaint.getId());
+        coupon.setOrderId(complaint.getOrderId());
+        coupon.setAmountFen(complaint.getCompensationAmountFen());
+        coupon.setStatus("ISSUED");
+        coupon.setIssuedAt(LocalDateTime.now());
+        couponRepository.save(coupon);
+        return true;
     }
 
     private long paidFen(Long orderId) {
@@ -207,14 +237,21 @@ public class ComplaintService {
     @Transactional(rollbackFor = Exception.class)
     public int[] processResponseSla() {
         LocalDateTime now = LocalDateTime.now();
+        List<Long> superAdmins = userRepository
+                .findByRoleAndStatus(UserRole.SUPER_ADMIN,
+                        com.homeservice.entity.enums.UserStatus.ACTIVE)
+                .stream().map(SysUser::getId).toList();
         List<Complaint> reminders = complaintRepository
                 .findByStatusAndFirstRespondedAtIsNullAndReminderSentAtIsNullAndResponseDueAtBetween(
                         ComplaintStatus.PENDING, now, now.plusHours(12));
         for (Complaint complaint : reminders) {
             complaint.setReminderSentAt(now);
             complaintRepository.save(complaint);
-            if (complaint.getAssigneeId() != null) {
-                notificationService.send(complaint.getAssigneeId(), "投诉工单即将超时",
+            // 新建投诉尚未指派时提醒超级管理员；已指派则提醒处理人。
+            List<Long> recipients = complaint.getAssigneeId() != null
+                    ? List.of(complaint.getAssigneeId()) : superAdmins;
+            for (Long recipientId : recipients) {
+                notificationService.send(recipientId, "投诉工单即将超时",
                         "投诉工单 " + complaint.getId() + " 距离 24 小时首次响应截止不足 12 小时。",
                         NotificationType.SYSTEM, NotificationRelatedType.COMPLAINT, complaint.getId());
             }
@@ -222,10 +259,6 @@ public class ComplaintService {
         List<Complaint> overdue = complaintRepository
                 .findByStatusAndFirstRespondedAtIsNullAndEscalatedAtIsNullAndResponseDueAtBefore(
                         ComplaintStatus.PENDING, now);
-        List<Long> superAdmins = userRepository
-                .findByRoleAndStatus(UserRole.SUPER_ADMIN,
-                        com.homeservice.entity.enums.UserStatus.ACTIVE)
-                .stream().map(com.homeservice.entity.SysUser::getId).toList();
         for (Complaint complaint : overdue) {
             complaint.setEscalatedAt(now);
             complaintRepository.save(complaint);

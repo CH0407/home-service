@@ -9,6 +9,7 @@ import com.homeservice.entity.enums.UserStatus;
 import com.homeservice.repository.SysPermissionRepository;
 import com.homeservice.repository.SysUserPermissionRepository;
 import com.homeservice.repository.SysUserRepository;
+import com.homeservice.repository.UserCouponRepository;
 import com.homeservice.security.JwtService;
 import com.homeservice.support.ServiceOrderMockDataInitializer;
 import com.homeservice.support.ServiceOrderMockDataInitializer.Fixtures;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.format.DateTimeFormatter;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -66,6 +68,9 @@ class ComplaintApiTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private UserCouponRepository couponRepository;
 
     private Fixtures data;
 
@@ -260,6 +265,13 @@ class ComplaintApiTest {
                 .andExpect(jsonPath("$.data.compensationAmountFen").value(3000))
                 .andExpect(jsonPath("$.data.solution").value("补发 30 元优惠券，下次可用"))
                 .andExpect(jsonPath("$.data.handledAt").exists());
+        assertThat(couponRepository.findByUserIdOrderByIssuedAtDesc(data.customer1().getId()))
+                .singleElement()
+                .satisfies(coupon -> {
+                    assertThat(coupon.getComplaintId()).isEqualTo(complaintId);
+                    assertThat(coupon.getAmountFen()).isEqualTo(3000L);
+                    assertThat(coupon.getStatus()).isEqualTo("ISSUED");
+                });
 
         mockMvc.perform(post("/api/v1/admin/complaints/{id}/handling", complaintId)
                         .header(AUTH, bearer(data.tokenAdmin()))

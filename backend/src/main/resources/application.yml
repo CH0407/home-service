@@ -43,6 +43,13 @@ app:
     secret: ${JWT_SECRET:dev-only-change-me}
     # Token 有效期（分钟），从环境变量读取，默认 2 小时
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:120}
+  crypto:
+    # 身份证号 AES-256-GCM 加密密钥（至少 32 字节随机值），生产环境必须通过环境变量注入
+    id-card-key: ${ID_CARD_ENCRYPTION_KEY:dev-only-id-card-key-change-me-32bytes}
+  security:
+    # 生产环境由 HTTPS 网关终结 TLS，必须显式设置 TLS_TERMINATED=true 与 https 公网地址
+    tls-terminated: ${TLS_TERMINATED:false}
+    public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:8081}
   upload:
     # 图片保存目录与对外访问前缀
     dir: ${UPLOAD_DIR:uploads}
@@ -53,3 +60,6 @@ app:
   providers:
     sms-mode: ${SMS_PROVIDER_MODE:test}
     identity-mode: ${IDENTITY_PROVIDER_MODE:manual}
+  data:
+    # 管理端数据查看与导出单次最大条数（默认 10 万条）
+    export-max-rows: ${DATA_EXPORT_MAX_ROWS:100000}

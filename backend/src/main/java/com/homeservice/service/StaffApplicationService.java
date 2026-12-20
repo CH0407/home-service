@@ -19,6 +19,7 @@ import com.homeservice.repository.StaffApplicationRepository;
 import com.homeservice.repository.StaffRepository;
 import com.homeservice.repository.SysUserRepository;
 import com.homeservice.security.AuthUser;
+import com.homeservice.security.IdCardCrypto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.data.domain.Sort;
@@ -44,12 +45,14 @@ public class StaffApplicationService {
     private final AuditLogService auditLogService;
     private final PrivateDocumentService privateDocumentService;
     private final StaffQualificationService qualificationService;
+    private final IdCardCrypto idCardCrypto;
 
     @Transactional
     public StaffApplicationResponse submit(Long userId, StaffApplicationRequest request) {
+        // 仅拦截重复的待审核申请；已通过的存量服务人员可重新提交申请用于资质续期/复核
         if (applicationRepository.existsByUserIdAndStatusIn(userId,
-                List.of(ApplicationStatus.PENDING, ApplicationStatus.APPROVED))) {
-            throw new BizException(90003, "已有待审核或已通过的申请", HttpStatus.CONFLICT);
+                List.of(ApplicationStatus.PENDING))) {
+            throw new BizException(90003, "已有待审核的申请", HttpStatus.CONFLICT);
         }
         privateDocumentService.validateOwnedDocuments(userId, request.credentialFiles());
         StaffApplication application = new StaffApplication();
@@ -57,7 +60,7 @@ public class StaffApplicationService {
         application.setName(request.name().trim());
         application.setGender(request.gender());
         application.setPhone(request.phone().trim());
-        application.setIdCard(request.idCard().trim());
+        application.setIdCard(idCardCrypto.encrypt(request.idCard().trim()));
         application.setServiceType(request.serviceType().trim());
         application.setYearsOfExperience(request.yearsOfExperience());
         application.setIntro(request.intro());
@@ -66,13 +69,13 @@ public class StaffApplicationService {
         application.setCredentialExpireAt(request.credentialExpireAt());
         application.setStatus(ApplicationStatus.PENDING);
         application.setSubmittedAt(LocalDateTime.now());
-        return StaffApplicationResponse.from(applicationRepository.save(application));
+        return toResponse(applicationRepository.save(application));
     }
 
     public MyApplicationResponse mine(Long userId) {
         List<StaffApplicationResponse> history = applicationRepository
                 .findByUserIdOrderBySubmittedAtDescIdDesc(userId).stream()
-                .map(StaffApplicationResponse::from)
+                .map(this::toResponse)
                 .toList();
         return new MyApplicationResponse(history.isEmpty() ? null : history.get(0), history);
     }
@@ -82,18 +85,18 @@ public class StaffApplicationService {
         return PageResult.from(
                 applicationRepository.search(status, blankToNull(serviceType), blankToNull(keyword),
                         PageSupport.of(page, pageSize, Sort.by(Sort.Direction.DESC, "submittedAt"))),
-                StaffApplicationResponse::from);
+                this::toResponse);
     }
 
     public StaffApplicationResponse detail(Long id) {
-        return StaffApplicationResponse.from(find(id));
+        return toResponse(find(id));
     }
 
     @Transactional
     public StaffApplicationResponse approve(AuthUser operator, Long id, String note) {
         StaffApplication application = find(id);
         approveInternal(operator, application, note);
-        return StaffApplicationResponse.from(application);
+        return toResponse(application);
     }
 
     @Transactional
@@ -101,7 +104,7 @@ public class StaffApplicationService {
         String trimmed = requireNote(note);
         StaffApplication application = find(id);
         rejectInternal(operator, application, trimmed);
-        return StaffApplicationResponse.from(application);
+        return toResponse(application);
     }
 
     @Transactional
@@ -110,8 +113,7 @@ public class StaffApplicationService {
         int failed = 0;
         for (Long id : ids.stream().distinct().toList()) {
             StaffApplication application = applicationRepository.findById(id).orElse(null);
-            if (application == null || application.getStatus() != ApplicationStatus.PENDING
-                    || staffRepository.existsByUserId(application.getUserId())) {
+            if (application == null || application.getStatus() != ApplicationStatus.PENDING) {
                 failed++;
                 continue;
             }
@@ -150,16 +152,22 @@ public class StaffApplicationService {
     // 内部方法
     // ------------------------------------------------------------------
 
+    private StaffApplicationResponse toResponse(StaffApplication application) {
+        return StaffApplicationResponse.from(application, idCardCrypto.decrypt(application.getIdCard()));
+    }
+
     private void approveInternal(AuthUser operator, StaffApplication application, String note) {
         if (application.getStatus() != ApplicationStatus.PENDING) {
             throw new BizException(90002, "申请状态不允许审核", HttpStatus.CONFLICT);
         }
-        if (staffRepository.existsByUserId(application.getUserId())) {
-            throw new BizException(70002, "该账号已有人员档案", HttpStatus.CONFLICT);
-        }
         if (application.getCredentialExpireAt() != null
                 && application.getCredentialExpireAt().isBefore(LocalDate.now())) {
             throw new BizException(90002, "资质材料已过期，不能通过审核", HttpStatus.CONFLICT);
+        }
+        // 审核前校验服务类型能匹配到至少一个服务分类，避免通过后无法发布项目或接单
+        if (qualificationService.countMatchedCategories(application.getServiceType()) == 0) {
+            throw new BizException(90002, "服务类型未匹配到任何服务分类，请先调整申请的服务类型或配置对应分类",
+                    HttpStatus.CONFLICT);
         }
 
         application.setStatus(ApplicationStatus.APPROVED);
@@ -168,7 +176,9 @@ public class StaffApplicationService {
         application.setReviewNote(note);
         applicationRepository.save(application);
 
-        Staff staff = new Staff();
+        Staff existing = staffRepository.findByUserId(application.getUserId()).orElse(null);
+        boolean renewal = existing != null;
+        Staff staff = renewal ? existing : new Staff();
         staff.setUserId(application.getUserId());
         staff.setName(application.getName());
         staff.setGender(application.getGender());
@@ -176,21 +186,32 @@ public class StaffApplicationService {
         staff.setServiceType(application.getServiceType());
         staff.setYearsOfExperience(application.getYearsOfExperience());
         staff.setIntro(application.getIntro());
-        staff.setStatus(StaffStatus.IDLE);
-        staff.setBlockedFlag(Boolean.FALSE);
-        staff.setServedCount(0);
-        staff.setHireDate(LocalDate.now());
+        if (renewal) {
+            // 资质续期/复核通过：解除到期停单，更新分类资质有效期
+            staff.setBlockedFlag(Boolean.FALSE);
+            staff.setBlockedReason(null);
+            if (staff.getStatus() == StaffStatus.PENDING_REVIEW || staff.getStatus() == StaffStatus.REJECTED) {
+                staff.setStatus(StaffStatus.IDLE);
+            }
+        } else {
+            staff.setStatus(StaffStatus.IDLE);
+            staff.setBlockedFlag(Boolean.FALSE);
+            staff.setServedCount(0);
+            staff.setHireDate(LocalDate.now());
+        }
         staff = staffRepository.save(staff);
         qualificationService.bindFromApplication(
                 staff, application.getServiceType(), application.getCredentialExpireAt());
 
         userRepository.findById(application.getUserId()).ifPresent(user -> upgradeToStaff(user));
 
-        notificationService.send(application.getUserId(), "入驻申请审核通过",
-                "恭喜！你的入驻申请已通过审核，现已获得接单能力。", NotificationType.AUDIT,
-                NotificationRelatedType.APPLICATION, application.getId());
+        notificationService.send(application.getUserId(),
+                renewal ? "资质更新审核通过" : "入驻申请审核通过",
+                renewal ? "你的资质更新申请已通过审核，接单资格与分类资质有效期已恢复。"
+                        : "恭喜！你的入驻申请已通过审核，现已获得接单能力。",
+                NotificationType.AUDIT, NotificationRelatedType.APPLICATION, application.getId());
         auditLogService.record(operator, "STAFF", "AUDIT", "STAFF_APPLICATION", application.getId(),
-                "审核通过");
+                renewal ? "资质续期审核通过" : "审核通过");
     }
 
     private void rejectInternal(AuthUser operator, StaffApplication application, String note) {

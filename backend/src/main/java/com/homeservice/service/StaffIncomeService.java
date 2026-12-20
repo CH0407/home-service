@@ -37,9 +37,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 服务人员收入与 T+1 结算。
+ * 服务人员收入与结算。
  *
- * <p>只生成结算明细，不做提现；出款渠道（微信商家转账）待接入后由 PENDING 流转到 SETTLED。</p>
+ * <p>订单完成后需经过 {@code settlement.hold_days} 天售后冻结期且无未结投诉，才会生成 PENDING 结算明细；
+ * {@code settle_date} 记录生成结算明细的日期（冻结期满后的实际结算日），登记打款前再次校验无未结投诉。
+ * 只生成结算明细，不做提现；出款渠道（微信商家转账）待接入后由 PENDING 流转到 SETTLED。</p>
  */
 @Service
 @Profile("!standalone")
@@ -138,6 +140,10 @@ public class StaffIncomeService {
         }
         if (record.getSettleDate().isAfter(LocalDate.now())) {
             throw new BizException(170002, "收入仍在售后冻结期，不能登记打款", HttpStatus.CONFLICT);
+        }
+        // 结算后新增的未结投诉会暂停打款，待投诉处理完毕后再登记
+        if (complaintRepository.existsByOrderIdAndStatusIn(record.getOrderId(), OPEN_COMPLAINT_STATUSES)) {
+            throw new BizException(170002, "该订单仍有未结投诉，暂不能登记打款", HttpStatus.CONFLICT);
         }
         record.setStatus(IncomeStatus.SETTLED);
         record.setSettledAt(LocalDateTime.now());

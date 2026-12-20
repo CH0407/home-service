@@ -100,6 +100,20 @@ class AppointmentConvertApiTest {
     }
 
     @Test
+    @DisplayName("转订单：上门时间日期与预约日期不一致时返回 130003")
+    void convert_dateMismatch_shouldReturn130003() throws Exception {
+        Long appointmentId = createAppointment(data.tokenCustomer1(), data.onSale().getId());
+        LocalDateTime otherDay = mockDataInitializer.futureSlot().plusDays(1);
+
+        mockMvc.perform(post("/api/v1/appointments/{id}/convert", appointmentId)
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"serviceStartAt\":\"%s\"}".formatted(otherDay.format(ISO))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(130003));
+    }
+
+    @Test
     @DisplayName("转订单：允许在转换时补选服务项目，订单按新项目价格与名称生成")
     void convert_withAnotherItem_shouldUseSelectedItem() throws Exception {
         Long appointmentId = createAppointment(data.tokenCustomer1(), data.onSale().getId());

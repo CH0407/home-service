@@ -48,6 +48,9 @@ class StaffScheduleApiTest {
     void setUp() {
         data = mockDataInitializer.initialize();
         day = LocalDate.now().plusDays(1);
+        // 排班用例需要从空白排班开始，清理夹具预置的全天班次
+        scheduleRepository.deleteAll(scheduleRepository.findByStaffIdAndWorkDateBetweenOrderByWorkDateAscStartTimeAsc(
+                data.staff1().getId(), LocalDate.now(), LocalDate.now().plusDays(15)));
     }
 
     @Test
@@ -135,6 +138,17 @@ class StaffScheduleApiTest {
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return Long.valueOf(com.jayway.jsonpath.JsonPath.read(response, "$.data.id").toString());
+    }
+
+    @Test
+    @DisplayName("客户下单：服务人员当日未排班时拒绝，返回 80002")
+    void orderWithoutSchedule_shouldReturn80002() throws Exception {
+        mockMvc.perform(post("/api/v1/orders")
+                        .header(AUTH, bearer(data.tokenCustomer1()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody(data.staff1().getId(), "10:00")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(80002));
     }
 
     private String scheduleBody(String start, String end) {

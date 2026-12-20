@@ -42,7 +42,7 @@ public class StaffIncomeController {
     }
 
     @GetMapping("/admin/staff-incomes/summary")
-    @PreAuthorize("hasAuthority('order:view_all')")
+    @PreAuthorize("hasAuthority('settlement:view')")
     public ApiResponse<StaffIncomeSummary> summary(
             @RequestParam(required = false) Long staffId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate settleDate,
@@ -51,7 +51,7 @@ public class StaffIncomeController {
     }
 
     @GetMapping("/admin/staff-incomes")
-    @PreAuthorize("hasAuthority('order:view_all')")
+    @PreAuthorize("hasAuthority('settlement:view')")
     public ApiResponse<PageResult<StaffIncomeResponse>> list(
             @RequestParam(required = false) Long staffId,
             @RequestParam(required = false) IncomeStatus status,
@@ -61,7 +61,7 @@ public class StaffIncomeController {
     }
 
     @PostMapping("/admin/staff-incomes/{id}/payout")
-    @PreAuthorize("hasAuthority('order:view_all')")
+    @PreAuthorize("hasAuthority('settlement:payout')")
     public ApiResponse<StaffIncomeResponse> payout(@AuthenticationPrincipal AuthUser user,
                                                    @PathVariable Long id,
                                                    @Valid @RequestBody StaffIncomePayoutRequest request) {

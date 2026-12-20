@@ -115,12 +115,4 @@ public class ServiceOrder extends BaseEntity {
     @Version
     @Column(name = "version", nullable = false)
     private Integer version;
-
-    /** 数据库生成列：status='CONFIRMED' 时为「项目 + 30 分钟时间片」，否则 NULL。 */
-    @Column(name = "confirmed_item_slot_key", insertable = false, updatable = false, length = 64)
-    private String confirmedItemSlotKey;
-
-    /** 数据库生成列：status='CONFIRMED' 且已派单时为「人员 + 30 分钟时间片」，否则 NULL。 */
-    @Column(name = "confirmed_staff_slot_key", insertable = false, updatable = false, length = 64)
-    private String confirmedStaffSlotKey;
 }

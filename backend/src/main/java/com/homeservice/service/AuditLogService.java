@@ -54,6 +54,55 @@ public class AuditLogService {
         auditLogRepository.save(log);
     }
 
+    /** 追加一条数据导出审计记录：记录操作人、时间、数据类型、数据量、格式与筛选条件。 */
+    @Transactional
+    public void recordExport(AuthUser operator, String datasetCode, String datasetName, long dataCount,
+                             String format, String filterSummary, String result, String note) {
+        AuditLog log = new AuditLog();
+        log.setOperatorId(operator == null ? null : operator.id());
+        log.setOperatorUsername(operator == null ? "system" : operator.username());
+        log.setModule("DATA");
+        log.setAction("EXPORT");
+        log.setTargetType("DATA_EXPORT");
+        log.setResult("FAILURE".equals(result) ? AuditResult.FAILURE : AuditResult.SUCCESS);
+
+        String summary = "数据类型=" + datasetName + "(" + datasetCode + "); 导出数据量=" + dataCount
+                + "; 格式=" + format
+                + (filterSummary == null || filterSummary.isBlank() ? "" : "; 筛选=" + filterSummary)
+                + (note == null || note.isBlank() ? "" : "; 说明=" + note);
+        log.setNote(summary.length() > 500 ? summary.substring(0, 500) : summary);
+        log.setDetail("{\"datasetCode\":\"" + jsonEscape(datasetCode)
+                + "\",\"datasetName\":\"" + jsonEscape(datasetName)
+                + "\",\"dataCount\":" + dataCount
+                + ",\"format\":\"" + jsonEscape(format)
+                + "\",\"filters\":\"" + jsonEscape(filterSummary == null ? "" : filterSummary)
+                + "\",\"result\":\"" + jsonEscape(result == null ? "SUCCESS" : result) + "\"}");
+        auditLogRepository.save(log);
+    }
+
+    private String jsonEscape(String value) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\' -> sb.append("\\\\");
+                case '"' -> sb.append("\\\"");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c >= 0x20) {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.toString();
+    }
+
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }

@@ -37,6 +37,8 @@ class StaffProfileServiceTest {
     @Mock
     private StaffRepository staffRepository;
     @Mock
+    private StaffScoreService staffScoreService;
+    @Mock
     private AuditLogService auditLogService;
 
     @InjectMocks

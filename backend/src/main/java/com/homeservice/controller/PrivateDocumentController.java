@@ -41,7 +41,12 @@ public class PrivateDocumentController {
         var file = service.readSigned(id, expires, signature);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(file.contentType()))
-                .header("Content-Disposition", "inline; filename=\"" + file.name().replace("\"", "") + "\"")
+                .header("Content-Disposition",
+                        org.springframework.http.ContentDisposition.inline()
+                                .filename(file.name(), java.nio.charset.StandardCharsets.UTF_8).build().toString())
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Cache-Control", "no-store")
                 .body(new FileSystemResource(file.path()));
     }
 }

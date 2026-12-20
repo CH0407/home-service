@@ -52,9 +52,28 @@ onMounted(() => {
       </RouterLink>
 
       <nav class="navbar__links">
-        <RouterLink to="/" active-class="" :class="{ 'is-active': route.path === '/' }">首页</RouterLink>
-        <RouterLink to="/items" :class="{ 'is-active': route.path.startsWith('/items') }">服务项目</RouterLink>
-        <RouterLink to="/staffs" :class="{ 'is-active': route.path.startsWith('/staffs') }">服务人员</RouterLink>
+        <RouterLink
+          v-if="auth.role !== 'STAFF'"
+          to="/"
+          active-class=""
+          :class="{ 'is-active': route.path === '/' }"
+        >
+          首页
+        </RouterLink>
+        <RouterLink
+          v-if="auth.role !== 'STAFF'"
+          to="/items"
+          :class="{ 'is-active': route.path.startsWith('/items') }"
+        >
+          服务项目
+        </RouterLink>
+        <RouterLink
+          v-if="auth.role !== 'STAFF'"
+          to="/staffs"
+          :class="{ 'is-active': route.path.startsWith('/staffs') }"
+        >
+          服务人员
+        </RouterLink>
         <RouterLink
           v-if="auth.isAdmin"
           to="/admin"

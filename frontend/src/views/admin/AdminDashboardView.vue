@@ -41,7 +41,7 @@ function hasPermission(...codes) {
 const canApplications = computed(() => hasPermission('staff_application:view'))
 const canComplaints = computed(() => hasPermission('complaint:view'))
 const canOrders = computed(() => hasPermission('order:view_all'))
-const canIncomes = computed(() => hasPermission('order:view_all'))
+const canIncomes = computed(() => hasPermission('settlement:view'))
 const canStaffManage = computed(() => hasPermission('staff:manage'))
 
 /** 运营概览各入口跳转目标统一收口，避免多处硬编码同一路由 */

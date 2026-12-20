@@ -34,6 +34,7 @@ public class StaffProfileService {
 
     private final StaffProfileRepository profileRepository;
     private final StaffRepository staffRepository;
+    private final StaffScoreService staffScoreService;
     private final AuditLogService auditLogService;
 
     /** 服务人员查看自己的认证档案；未认证时返回默认未认证状态。 */
@@ -75,6 +76,8 @@ public class StaffProfileService {
 
         auditLogService.record(operator, "STAFF", "AUDIT", "STAFF_PROFILE", userId,
                 "身份认证=" + request.identityVerified() + "，资质认证=" + request.qualificationVerified());
+        // 资质核验结果直接影响排名资质分，变更后立即重算（冻结人员由重算逻辑自动跳过）
+        staffScoreService.recalculate(userId, "管理员更新认证档案");
         return StaffProfileResponse.of(staff, profile);
     }
 

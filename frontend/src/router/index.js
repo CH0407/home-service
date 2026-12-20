@@ -253,6 +253,12 @@ const routes = [
         meta: { title: '数据统计' },
       },
       {
+        path: 'data',
+        name: 'admin-data',
+        component: () => import('@/views/admin/AdminDataCenterView.vue'),
+        meta: { title: '数据查看与导出', roles: ['ADMIN', 'SUPER_ADMIN'] },
+      },
+      {
         path: 'item-reviews',
         name: 'admin-item-reviews',
         component: () => import('@/views/admin/AdminItemReviewsView.vue'),
@@ -286,7 +292,7 @@ const routes = [
         path: 'incomes',
         name: 'admin-incomes',
         component: () => import('@/views/admin/AdminIncomesView.vue'),
-        meta: { title: '结算明细', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['order:view_all'] },
+        meta: { title: '结算明细', roles: ['ADMIN', 'SUPER_ADMIN'], permissions: ['settlement:view'] },
       },
       {
         path: 'platform-configs',
@@ -342,6 +348,14 @@ router.beforeEach((to) => {
   // 管理员不允许进入用户端页面：替代 UserOnlyInterceptor 的 302 /admin
   if (to.meta.userOnly && auth.isAdmin) {
     return { name: 'admin-home' }
+  }
+
+  // 服务人员不需要浏览公开的首页、服务项目与服务人员页面，直接回到工作台
+  if (
+    auth.role === 'STAFF' &&
+    ['home', 'items', 'item-detail', 'staffs', 'staff-detail'].includes(to.name)
+  ) {
+    return { name: 'dashboard' }
   }
 
   // 角色限制：替代 AdminInterceptor 的 302 /admin/access-denied（这里用 403 页面）

@@ -19,6 +19,9 @@ public class ProductionReadinessValidator {
 
     private final String jwtSecret;
     private final String paymentCallbackSecret;
+    private final String idCardEncryptionKey;
+    private final boolean tlsTerminated;
+    private final String publicBaseUrl;
     private final String paymentMode;
     private final String smsMode;
     private final String identityMode;
@@ -28,6 +31,9 @@ public class ProductionReadinessValidator {
     public ProductionReadinessValidator(
             @Value("${app.jwt.secret:}") String jwtSecret,
             @Value("${app.payment.callback-secret:}") String paymentCallbackSecret,
+            @Value("${app.crypto.id-card-key:}") String idCardEncryptionKey,
+            @Value("${app.security.tls-terminated:false}") boolean tlsTerminated,
+            @Value("${app.security.public-base-url:}") String publicBaseUrl,
             @Value("${app.providers.payment-mode:disabled}") String paymentMode,
             @Value("${app.providers.sms-mode:disabled}") String smsMode,
             @Value("${app.providers.identity-mode:manual}") String identityMode,
@@ -35,6 +41,9 @@ public class ProductionReadinessValidator {
             List<PhoneCodeSender> phoneCodeSenders) {
         this.jwtSecret = jwtSecret;
         this.paymentCallbackSecret = paymentCallbackSecret;
+        this.idCardEncryptionKey = idCardEncryptionKey;
+        this.tlsTerminated = tlsTerminated;
+        this.publicBaseUrl = publicBaseUrl;
         this.paymentMode = paymentMode;
         this.smsMode = smsMode;
         this.identityMode = identityMode;
@@ -46,6 +55,13 @@ public class ProductionReadinessValidator {
     public void validate() {
         requireSecret("JWT_SECRET", jwtSecret);
         requireSecret("PAYMENT_CALLBACK_SECRET", paymentCallbackSecret);
+        requireSecret("ID_CARD_ENCRYPTION_KEY", idCardEncryptionKey);
+        if (!tlsTerminated) {
+            throw new IllegalStateException("生产环境必须通过 HTTPS 网关终结 TLS，并设置 TLS_TERMINATED=true");
+        }
+        if (publicBaseUrl == null || !publicBaseUrl.startsWith("https://")) {
+            throw new IllegalStateException("生产环境 APP_PUBLIC_BASE_URL 必须为 https:// 开头的公网地址");
+        }
         if (!"live".equalsIgnoreCase(paymentMode)) {
             throw new IllegalStateException("生产环境必须配置并启用真实支付适配器（PAYMENT_PROVIDER_MODE=live）");
         }

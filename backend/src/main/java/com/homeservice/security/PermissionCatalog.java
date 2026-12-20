@@ -46,5 +46,8 @@ public final class PermissionCatalog {
             "evaluation:report_handle",
             "complaint:view",
             "complaint:handle",
-            "platform:config");
+            "platform:config",
+            "settlement:view",
+            "settlement:payout",
+            "ranking:manage");
 }

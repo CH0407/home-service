@@ -13,9 +13,12 @@ import com.homeservice.repository.StaffApplicationRepository;
 import com.homeservice.repository.StaffRepository;
 import com.homeservice.repository.SysUserRepository;
 import com.homeservice.security.AuthUser;
+import com.homeservice.security.IdCardCrypto;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -30,7 +33,9 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,9 +57,17 @@ class StaffApplicationServiceTest {
     private PrivateDocumentService privateDocumentService;
     @Mock
     private StaffQualificationService staffQualificationService;
+    @Mock
+    private IdCardCrypto idCardCrypto;
 
     @InjectMocks
     private StaffApplicationService service;
+
+    @BeforeEach
+    void setUpCrypto() {
+        lenient().when(idCardCrypto.encrypt(anyString())).thenReturn("enc:v1:opaque-ciphertext");
+        lenient().when(idCardCrypto.decrypt(anyString())).thenReturn("110101199001011234");
+    }
 
     @Test
     @DisplayName("submit：已有待审核或通过申请返回 90003")
@@ -81,7 +94,9 @@ class StaffApplicationServiceTest {
         assertThat(response.status()).isEqualTo(ApplicationStatus.PENDING);
         assertThat(response.name()).isEqualTo("李师傅");
         assertThat(response.idCardMasked()).startsWith("1101").endsWith("1234").contains("*");
-        verify(applicationRepository).save(any(StaffApplication.class));
+        ArgumentCaptor<StaffApplication> captor = ArgumentCaptor.forClass(StaffApplication.class);
+        verify(applicationRepository).save(captor.capture());
+        assertThat(captor.getValue().getIdCard()).startsWith("enc:v1:").doesNotContain("110101199001011234");
     }
 
     @Test
@@ -143,7 +158,8 @@ class StaffApplicationServiceTest {
         user.setId(5L);
         user.setRole(UserRole.USER);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(app));
-        when(staffRepository.existsByUserId(5L)).thenReturn(false);
+        when(staffRepository.findByUserId(5L)).thenReturn(Optional.empty());
+        when(staffQualificationService.countMatchedCategories("保洁清洗")).thenReturn(1);
         when(userRepository.findById(5L)).thenReturn(Optional.of(user));
 
         var response = service.approve(admin(), 1L, "资料齐全");
@@ -168,15 +184,41 @@ class StaffApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("approve：账号已有人档返回 70002")
-    void approveShouldRejectExistingStaff() {
+    @DisplayName("approve：已有人档且因资质到期被停单时，按资质续期通过并解除停单")
+    void approveShouldRenewExistingStaff() {
+        StaffApplication app = application(1L, ApplicationStatus.PENDING);
+        com.homeservice.entity.Staff existing = new com.homeservice.entity.Staff();
+        existing.setId(8L);
+        existing.setUserId(5L);
+        existing.setStatus(com.homeservice.entity.enums.StaffStatus.IDLE);
+        existing.setBlockedFlag(Boolean.TRUE);
+        existing.setBlockedReason("服务资质已到期，需重新提交审核");
+        when(applicationRepository.findById(1L)).thenReturn(Optional.of(app));
+        when(staffRepository.findByUserId(5L)).thenReturn(Optional.of(existing));
+        when(staffRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(staffQualificationService.countMatchedCategories("保洁清洗")).thenReturn(1);
+
+        var response = service.approve(admin(), 1L, "资质续期");
+
+        assertThat(response.status()).isEqualTo(ApplicationStatus.APPROVED);
+        assertThat(existing.getBlockedFlag()).isFalse();
+        assertThat(existing.getBlockedReason()).isNull();
+        verify(staffRepository).save(existing);
+        verify(notificationService).send(eq(5L), eq("资质更新审核通过"), any(), eq(NotificationType.AUDIT),
+                eq(NotificationRelatedType.APPLICATION), eq(1L));
+    }
+
+    @Test
+    @DisplayName("approve：服务类型无法匹配任何服务分类时返回 90002")
+    void approveShouldRejectUnmatchedCategory() {
         StaffApplication app = application(1L, ApplicationStatus.PENDING);
         when(applicationRepository.findById(1L)).thenReturn(Optional.of(app));
-        when(staffRepository.existsByUserId(5L)).thenReturn(true);
+        when(staffQualificationService.countMatchedCategories("保洁清洗")).thenReturn(0);
         assertThatThrownBy(() -> service.approve(admin(), 1L, null))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getCode())
-                .isEqualTo(70002);
+                .isEqualTo(90002);
+        verify(staffRepository, never()).save(any());
     }
 
     @Test
@@ -222,7 +264,8 @@ class StaffApplicationServiceTest {
         when(applicationRepository.findById(1L)).thenReturn(Optional.empty());
         when(applicationRepository.findById(2L)).thenReturn(Optional.of(pending));
         when(applicationRepository.findById(3L)).thenReturn(Optional.empty());
-        when(staffRepository.existsByUserId(5L)).thenReturn(false);
+        when(staffRepository.findByUserId(5L)).thenReturn(Optional.empty());
+        when(staffQualificationService.countMatchedCategories("保洁清洗")).thenReturn(1);
         when(userRepository.findById(5L)).thenReturn(Optional.empty());
 
         var result = service.batchApprove(admin(), List.of(1L, 2L, 3L, 2L), null);

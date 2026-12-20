@@ -37,11 +37,10 @@ import java.time.LocalDate;
 @Transactional(readOnly = true)
 public class AppointmentService {
 
-    private static final int MAX_ADVANCE_DAYS = 14;
-
     private final AppointmentRepository appointmentRepository;
     private final ServiceItemRepository itemRepository;
     private final ServiceOrderService orderService;
+    private final PlatformConfigService configService;
 
     public PageResult<AppointmentResponse> listMine(Long userId, AppointmentStatus status, LocalDate serviceDate,
                                                     String keyword, Integer page, Integer pageSize) {
@@ -108,6 +107,10 @@ public class AppointmentService {
                 request.serviceStartAt(),
                 appointment.getNote());
         OrderResponse order = orderService.create(operator, orderRequest);
+        // 转单上门日期必须与预约日期一致，避免绕开预约单上的日期快照（校验在下单规则之后，保持错误码与普通下单一致）
+        if (!order.serviceStartAt().toLocalDate().equals(appointment.getServiceDate())) {
+            throw new BizException(130003, "转单的上门时间日期必须与预约日期一致", HttpStatus.CONFLICT);
+        }
 
         appointment.setOrderId(order.id());
         appointment.setStatus(AppointmentStatus.CONVERTED);
@@ -136,8 +139,9 @@ public class AppointmentService {
         if (serviceDate.isBefore(today)) {
             throw new BizException(10001, "预约日期不能早于今天");
         }
-        if (serviceDate.isAfter(today.plusDays(MAX_ADVANCE_DAYS))) {
-            throw new BizException(10001, "最多可预约未来 " + MAX_ADVANCE_DAYS + " 天内的服务");
+        int advanceDays = configService.advanceDays();
+        if (serviceDate.isAfter(today.plusDays(advanceDays))) {
+            throw new BizException(10001, "最多可预约未来 " + advanceDays + " 天内的服务");
         }
     }
 

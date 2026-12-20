@@ -46,18 +46,26 @@ public class RankingConfigService {
                 .toList();
     }
 
-    /** 更新已有配置项；只接受数字，避免写入无法参与计算的配置值。 */
-    @Transactional
+    /**
+     * 更新已有配置项；只接受数字，避免写入无法参与计算的配置值。
+     * 五维度权重必须走 {@link #updateWeights} 以保证合计为 1；任何变更后触发全量重算。
+     */
+    @Transactional(rollbackFor = Exception.class)
     public RankingConfigResponse update(String key, RankingConfigUpdateRequest request, AuthUser operator) {
         RankingConfig config = configRepository.findById(key)
                 .orElseThrow(() -> new BizException(40400, "配置项不存在", HttpStatus.NOT_FOUND));
+        if (WEIGHT_KEYS.contains(key)) {
+            throw new BizException(10001, "维度权重需通过批量权重接口更新，以保证五个维度之和等于 1");
+        }
 
         String value = request.configValue().trim();
+        BigDecimal parsed;
         try {
-            new BigDecimal(value);
+            parsed = new BigDecimal(value);
         } catch (NumberFormatException ex) {
             throw new BizException(10001, "配置值必须是数字");
         }
+        validateValue(key, parsed);
 
         config.setConfigValue(value);
         config.setUpdatedBy(operator.id());
@@ -65,7 +73,24 @@ public class RankingConfigService {
 
         auditLogService.record(operator, "CONFIG", "UPDATE", "RANKING_CONFIG", null,
                 key + "=" + value);
+        staffScoreService.recalculateAll("排名配置调整：" + key);
         return RankingConfigResponse.from(config);
+    }
+
+    private void validateValue(String key, BigDecimal value) {
+        if (value.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BizException(10001, "配置值不能为负数");
+        }
+        if ("new_customer_weight".equals(key) && value.compareTo(BigDecimal.ONE) > 0) {
+            throw new BizException(10001, "新客户评价权重必须在 0 到 1 之间");
+        }
+        if ("max_orders_per_customer".equals(key)
+                && (value.stripTrailingZeros().scale() > 0 || value.compareTo(BigDecimal.ONE) < 0)) {
+            throw new BizException(10001, "单客户计入订单数必须为不小于 1 的整数");
+        }
+        if ("new_customer_days".equals(key) && value.stripTrailingZeros().scale() > 0) {
+            throw new BizException(10001, "新客户天数必须为整数");
+        }
     }
 
     /**
