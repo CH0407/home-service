@@ -10,7 +10,7 @@ COPY pom.xml ./
 RUN mvn -B -q dependency:go-offline || true
 
 COPY src ./src
-RUN mvn -B -q -DskipTests package
+RUN mvn -B -q -Dmaven.test.skip=true package
 
 # 运行阶段
 FROM eclipse-temurin:21-jre

@@ -1,5 +1,5 @@
 # 演示/课程部署覆盖配置：在 docker-compose.yml 基础上改用 dev 配置档，
-# 启用模拟支付（MockPaymentGateway）、测试短信（TestPhoneCodeSender）与演示种子账号。
+# dev 配置档会加载模拟支付（MockPaymentGateway）、测试短信（TestPhoneCodeSender）与演示种子账号。
 # 使用方式：./deploy.sh --demo
 # 注意：仅用于课程演示/作品展示，种子账号密码公开（Test@1234），不要用于真实业务。
 services:
@@ -8,3 +8,5 @@ services:
       SPRING_PROFILES_ACTIVE: dev
       PAYMENT_PROVIDER_MODE: test
       SMS_PROVIDER_MODE: test
+      # 演示环境关闭 SQL 明细日志，避免容器日志膨胀影响磁盘
+      SPRING_JPA_SHOW_SQL: "false"

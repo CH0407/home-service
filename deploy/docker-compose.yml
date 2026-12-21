@@ -5,6 +5,7 @@ services:
     image: mysql:8.4
     restart: unless-stopped
     environment:
+      TZ: Asia/Shanghai
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USERNAME}
@@ -12,6 +13,8 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+      # 与 JDBC serverTimezone=Asia/Shanghai 保持一致，避免 NOW()/CURRENT_TIMESTAMP 出现 8 小时偏差
+      - --default-time-zone=+08:00
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
@@ -26,6 +29,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     environment:
+      TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: prod
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
@@ -35,11 +39,15 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-120}
       PAYMENT_CALLBACK_SECRET: ${PAYMENT_CALLBACK_SECRET:-dev-only-change-me}
+      ID_CARD_ENCRYPTION_KEY: ${ID_CARD_ENCRYPTION_KEY:-dev-only-id-card-key-change-me-32bytes}
+      TLS_TERMINATED: ${TLS_TERMINATED:-false}
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://localhost:8081}
       UPLOAD_DIR: /app/uploads
       SERVER_PORT: 8080
       PAYMENT_PROVIDER_MODE: ${PAYMENT_PROVIDER_MODE:disabled}
       SMS_PROVIDER_MODE: ${SMS_PROVIDER_MODE:disabled}
       IDENTITY_PROVIDER_MODE: ${IDENTITY_PROVIDER_MODE:manual}
+      DATA_EXPORT_MAX_ROWS: ${DATA_EXPORT_MAX_ROWS:-100000}
     volumes:
       - uploads:/app/uploads
     expose:
