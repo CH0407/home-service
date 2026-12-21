@@ -2,13 +2,14 @@
 
 前后端分离的家政服务平台：后端使用 Spring Boot 4 + Spring Data JPA + Flyway + MySQL 8，前端使用 Vue 3 + Vite + Element Plus。系统覆盖服务浏览、预约与下单、支付退款、履约、评价投诉、人员入驻与排名、排班结算、通知、审计和权限管理。
 
-- 仓库地址：<https://gitee.com/chang-hao-0407/home-service>
-- 当前发布：`v0.11.0`
+- GitHub 仓库：<https://github.com/CH0407/home-service>
+- Gitee 镜像：<https://gitee.com/chang-hao-0407/home-service>
+- 当前发布：`v0.12.1`
 - 默认分支：`master`
 - 后端开发端口：`8081`，可用 `SERVER_PORT` 覆盖
 - 前端开发端口：`5174`
 
-> 文档状态：2026-12-19，已按当前前后端分离实现更新。`docs/03-数据库设计.md`、`docs/06-前端改造方案.md`、`docs/07-旧版页面与接口梳理.md` 属于历史设计或迁移资料，只用于追溯，不代表当前实现。
+> 文档状态：2026-12-21，已按当前前后端分离实现与部署配置更新。`docs/03-数据库设计.md`、`docs/06-前端改造方案.md`、`docs/07-旧版页面与接口梳理.md` 属于历史设计或迁移资料，只用于追溯，不代表当前实现。
 
 ---
 
@@ -35,7 +36,7 @@
 | 框架 | Spring Boot `4.1.3`、Spring MVC |
 | 持久层 | Spring Data JPA、Hibernate |
 | 数据库 | MySQL 8 |
-| 数据库迁移 | Flyway，当前 31 个版本脚本 |
+| 数据库迁移 | Flyway，当前 33 个版本脚本（V1–V33） |
 | 安全 | Spring Security、JJWT `0.12.6`、BCrypt 权限点鉴权 |
 | 校验与异常 | Jakarta Validation、统一响应和异常处理 |
 | 辅助与测试 | Lombok、JUnit 5、MockMvc、JaCoCo |
@@ -61,22 +62,22 @@ home-service/
 │  ├─ db/                              # 手工参考脚本，不作为启动入口
 │  └─ src/
 │     ├─ main/java/com/homeservice/
-│     │  ├─ controller/                # 35 个控制器
-│     │  ├─ service/                   # 29 个业务服务
+│     │  ├─ controller/                # 37 个控制器
+│     │  ├─ service/                   # 35 个业务服务
 │     │  ├─ repository/                # 数据访问接口
 │     │  ├─ entity/                    # 实体与枚举
 │     │  ├─ security/ config/ common/ dto/
 │     ├─ main/resources/
 │     │  ├─ application*.yml
-│     │  └─ db/migration/V1...V31.sql  # Flyway 完整迁移链
-│     └─ test/java/com/homeservice/    # 34 个测试套件
+│     │  └─ db/migration/V1...V33.sql  # Flyway 完整迁移链
+│     └─ test/java/com/homeservice/    # 38 个测试套件
 ├─ frontend/
 │  ├─ vite.config.js                   # /api、/uploads → 8081
 │  └─ src/
-│     ├─ api/                          # 17 个接口模块
+│     ├─ api/                          # 18 个接口模块
 │     ├─ router/ stores/ layouts/
 │     ├─ components/ composables/
-│     └─ views/                        # 41 个 Vue 页面
+│     └─ views/                        # 42 个 Vue 页面
 ├─ deploy/                             # Compose、Nginx、部署脚本
 ├─ docs/
 ├─ CHANGELOG.md
@@ -97,9 +98,10 @@ home-service/
 | 人员治理 | 入驻申请、审核、批量处理、认证档案、五维排名、防刷与等级 |
 | 运营结算 | 人员排班、收入明细、T+1 结算记录、平台参数、统计看板 |
 | 通知 | 站内通知、未读、全部已读、单条已读、订单/申请/投诉/项目业务跳转 |
-| 管理端 | 用户与权限、项目、人员、订单、投诉、结算、配置、排名和日志管理 |
+| 数据查看与导出 | 管理员和超级管理员按 11 类业务数据筛选、排序、分页、自定义列，支持导出 Excel / CSV（单次最多 10 万条）并记录导出审计 |
+| 管理端 | 用户与权限、项目、人员、订单、投诉、结算、配置、排名、数据查看导出和日志管理 |
 
-数据库当前有 28 张业务表，由 31 个 Flyway 迁移脚本管理。`dev` 启动会幂等写入 27 个账号、10 个分类、50 个服务项目、20 笔演示订单、5 个服务人员及排班和排名数据。
+数据库当前有 29 张业务表，由 33 个 Flyway 迁移脚本管理。`dev` 启动会幂等写入 27 个账号、10 个分类、50 个服务项目、20 笔演示订单、5 个服务人员及排班和排名数据。
 
 ---
 
@@ -170,6 +172,19 @@ npm run dev
 
 也可使用手机号登录：`admin01` → `13800000091`，`root01` → `13800000092`，客户 `2024001` → `13800000001`，服务人员 `staff01` → `13800000101`。
 
+### 5.6 Docker Compose 演示部署
+
+课程演示 / 答辩推荐使用仓库内置的演示部署模式（MySQL 8.4 + Spring Boot + Nginx）：
+
+```bash
+cd deploy
+cp .env.example .env   # 按注释生成并填写随机密码与密钥
+chmod +x deploy.sh
+./deploy.sh --demo
+```
+
+演示模式使用 `dev` 配置档，启用模拟支付、测试短信和演示账号；仅用于演示，不要用于真实业务。完整步骤、HTTPS 与备份说明见 [deploy/README.md](deploy/README.md)。
+
 ---
 
 ## 6. 配置
@@ -184,15 +199,20 @@ npm run dev
 | `JWT_SECRET` | 开发占位值 | 生产必须替换为至少 32 字节随机值 |
 | `JWT_EXPIRATION_MINUTES` | `120` | 登录 Token 有效期 |
 | `PAYMENT_CALLBACK_SECRET` | 开发占位值 | 支付回调验签密钥，生产必须替换 |
+| `ID_CARD_ENCRYPTION_KEY` | 开发占位值 | 身份证号 AES-256-GCM 加密密钥，生产至少 32 字节随机值且写入后不要更换 |
+| `TLS_TERMINATED` | `false` | 生产由 HTTPS 网关终结 TLS 时设为 `true` |
+| `APP_PUBLIC_BASE_URL` | `http://localhost:8081` | 生产公网地址，必须为 `https://` 开头 |
+| `DATA_EXPORT_MAX_ROWS` | `100000` | 管理端单次数据导出最大条数 |
 | `UPLOAD_DIR` | `uploads` | 上传图片本地目录 |
 | `SERVER_PORT` | `8081` | 后端监听端口；Docker Compose 内部固定为 `8080` |
 | `SPRING_PROFILES_ACTIVE` | `dev` | 后端配置档 |
 
-后端当前提供三个配置档：
+后端当前提供四个配置档：
 
 - `dev`：默认配置档，连接 MySQL、执行 Flyway，并把 `show-sql` 打开。
 - `test`：自动化测试使用，直接连接 `home_service_test` MySQL，启用 Flyway 和 JPA 校验。
 - `standalone`：排除 DataSource、JPA 和 Flyway，只用于无数据库的健康检查。
+- `prod`：容器生产配置，由 `ProductionReadinessValidator` 校验 HTTPS、真实支付/短信适配器与安全密钥；不满足时拒绝启动。演示部署通过 `docker-compose.demo.yml` 覆盖回 `dev`。
 
 ---
 
@@ -220,7 +240,7 @@ npm run dev
 
 ### 8.3 管理端
 
-`/admin`、`/admin/orders`、`/admin/complaints`、`/admin/item-reviews`、`/admin/applications`、`/admin/statistics`、`/admin/incomes`、`/admin/platform-configs`、`/admin/items`、`/admin/staffs`、`/admin/staff-schedules` 等。
+`/admin`、`/admin/orders`、`/admin/complaints`、`/admin/item-reviews`、`/admin/applications`、`/admin/statistics`、`/admin/incomes`、`/admin/data`、`/admin/logs`、`/admin/platform-configs`、`/admin/items`、`/admin/staffs`、`/admin/staff-schedules` 等。
 
 管理员路由与菜单会按账号权限点收敛；超级管理员可见全部管理模块。前端守卫只负责页面体验，后端仍独立完成角色、权限点、资源归属和业务状态校验。
 
@@ -242,11 +262,12 @@ cd frontend
 npm run build
 ```
 
-2026-12-19 产品规则 v1 回归结果：
+2026-12-21 回归结果：
 
-- 后端：34 个测试套件、273 条测试，`0` 失败、`0` 错误、`0` 跳过。
-- 前端：`vite build` 成功，1815 个模块完成生产构建。
-- Flyway：MySQL 8.4 上 31 个迁移全部校验通过。
+- 后端：38 个测试套件、298 条测试，`0` 失败、`0` 错误、`0` 跳过。
+- 前端：`vite build` 成功。
+- Flyway：MySQL 8.4 上 33 个迁移全部校验通过。
+- 管理端数据查看与导出：管理员、超级管理员浏览器回归通过，普通用户接口与路由均被 403 拦截；CSV / XLSX 导出、筛选排序分页与 10 万条边界测试通过。
 
 注意：当前测试配置直接使用本地 MySQL `home_service_test`，测试会写入和修改数据，并非隔离的内存数据库。不要把它指向重要数据库。
 
@@ -278,6 +299,7 @@ npm run build
 | [docs/12-全面测试报告.md](docs/12-全面测试报告.md) | 功能、接口、界面、性能与安全测试 |
 | [docs/13-产品业务规则-v1.md](docs/13-产品业务规则-v1.md) | 已确认的计价、派单、支付、售后、实名、结算和第三方能力降级规则 |
 | [docs/14-安全测试报告.md](docs/14-安全测试报告.md) | 业务规则改造后的认证、越权、隐私、支付与文件访问安全测试 |
+| [docs/E2E_TEST_REPORT_2026-12-20.md](docs/E2E_TEST_REPORT_2026-12-20.md) | 端到端测试、安全专项验证与问题修复记录 |
 | [docs/api-permissions.md](docs/api-permissions.md) | 当前公开接口白名单 |
 | [docs/error-codes.md](docs/error-codes.md) | 错误码登记 |
 | [deploy/README.md](deploy/README.md) | Docker Compose 部署说明 |
@@ -294,7 +316,8 @@ npm run build
 ## 12. 安全说明
 
 - 密码只保存 BCrypt 哈希，日志不输出密码或哈希。
-- 数据库密码、JWT 密钥和支付回调密钥通过环境变量注入。
+- 数据库密码、JWT 密钥、支付回调密钥和身份证号加密密钥通过环境变量注入。
+- 身份证号使用 AES-256-GCM 加密后存储，历史明文在启动时自动迁移为密文。
 - 受保护接口使用无状态 JWT；按 ID 访问资源时由服务层校验归属。
 - 前端隐藏入口不构成权限控制，后端必须独立校验。
 - 旧单体历史提交中可能包含失效的开发凭据；不要复用这些凭据。

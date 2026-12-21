@@ -40,8 +40,10 @@ sudo usermod -aG docker $USER   # 重新登录后生效，免 sudo
 任选一种：
 
 ```bash
-# 方式 A：从 Gitee 拉取（仓库地址见项目 README）
-git clone https://gitee.com/chang-hao-0407/home-service.git
+# 方式 A：从 GitHub 拉取（国内服务器可改用下方 Gitee 镜像）
+git clone https://github.com/CH0407/home-service.git
+# 或 Gitee 镜像：
+# git clone https://gitee.com/chang-hao-0407/home-service.git
 cd home-service
 ```
 
